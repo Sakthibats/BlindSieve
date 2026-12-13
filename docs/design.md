@@ -24,8 +24,8 @@ Status: draft, v0. Last updated 2026-12-13.
 **Constraints**
 
 - Solo builder: favour few moving parts and one language (TypeScript) end to end.
-- v0 supports one bank's statement layout. Until a real bank is chosen, the app reads a made-up
-  "Example Bank" layout, generated in tests.
+- v0 supports HSBC Singapore credit card statements. A made-up "Example Bank" layout with a
+  text layer stays in the tests and the bank picker.
 
 ## 2. Key decision: send rows, not a redacted PDF
 
@@ -43,16 +43,45 @@ the thing that gets sent.
 bank's transaction-row pattern (date, description, amount). Everything else on the page is dropped
 by default. That is safer than trying to find and remove every kind of personal detail.
 
-## 3. High-level design
+## 3. Reading statements with no text layer
+
+HSBC Singapore statements have no text layer: every letter is drawn as a small image (1,850 of
+them on page 1, from 354 distinct images). pdf.js finds no text, so these statements are read by
+OCR, still entirely in the browser.
+
+- **Tesseract.js (WebAssembly) runs on the device.** Its worker, core and English model (about
+  4 MB together) are bundled with the app and served from our origin, never from a CDN.
+- **Only set page areas are OCR'd.** Each OCR profile lists the areas to read: for HSBC, the
+  statement period, the transaction table and the account summary. The name, card number and
+  mailing address are outside them and never become text.
+- **Rows are checked against the statement's own totals.** Purchases must add up to the printed
+  "Purchases & Debits", credits to "Payments & Credits", and the previous balance plus purchases
+  minus credits to "Total Due". A misread amount fails the check, and the app tells the user to
+  compare the rows with the statement before sending.
+- **Descriptions are not checked.** OCR can misread a letter in a merchant name. The user sees
+  every description in the review table.
+
+Rejected alternative: a lookup table from each letter image to its character. It is exact and
+needs no model, but each glyph must be labelled once, a character not seen before can't be read,
+and a font or size change breaks it.
+
+Each bank profile says where its text comes from (`text` or `ocr` with areas) and which lines
+are rows. HSBC row dates have no year; it comes from the statement period, going back a year
+for December rows on a January statement.
+
+## 4. High-level design
 
 ```
  Browser (all statement processing happens here)
  ┌──────────────────────────────────────────────────────────────────────┐
  │ File picker ─▶ pdf.js (parses in its own Web Worker; password stays  │
- │                local) ─▶ positioned text items                       │
- │             ─▶ group into lines ─▶ bank profile keeps row lines only │
+ │                local)                                                │
+ │   text layer ─▶ positioned text ─▶ lines                             │
+ │   no text    ─▶ render page ─▶ Tesseract OCR of set areas ─▶ lines   │
+ │             ─▶ bank profile keeps row lines only, reads totals       │
  │             ─▶ sanitiser cleans descriptions (transfer names, card   │
  │                numbers, long digit runs)                             │
+ │             ─▶ rows checked against the statement's totals           │
  │                                                                      │
  │ Preview: page drawn off screen, shown fully covered except kept rows │
  │ Review table and exact JSON: "N transactions to send"  [Send]        │
@@ -81,25 +110,31 @@ We can't make the user trust us, but we can make the claim easy to check:
   the Pages `_headers` file, stops the page from contacting any other host.
 - Nothing is sent until the user presses Send. The review table and the "Show the exact data"
   panel show the complete payload.
-- No third-party scripts: no analytics or error-tracking SDKs, and fonts are bundled.
+- No third-party scripts: no analytics or error-tracking SDKs. Fonts and the OCR engine and
+  model are bundled.
 - The app works offline after first load, so a user can switch off their network, process a
   statement, and see it work. (Not built yet.)
 - The client code is open for anyone to inspect.
 
-## 4. Deep dive
+## 5. Deep dive
 
 ### Client code (apps/web)
 
 | Module | Job |
 | --- | --- |
 | `src/pdf/openPdf.ts` | Opens the PDF with pdf.js, asks for a password if needed. Browser only. |
-| `src/pdf/readTextItems.ts` | Text and positions from every page. Runs in the browser and in Node tests. |
-| `src/extract/extract.ts` | Groups text into lines and keeps only those the bank profile accepts. |
-| `src/extract/exampleBank.ts` | The bank profile: one regular expression for a row, plus date and amount parsing. |
+| `src/readStatement.ts` | Reads text by the profile's source, then extracts and checks rows. |
+| `src/pdf/readTextItems.ts` | Text and positions from the text layer. Runs in the browser and in Node tests. |
+| `src/ocr/readOcrLines.ts` | Renders pages and OCRs the profile's areas into lines with positions. |
+| `src/ocr/browserOcr.ts` | Tesseract in the browser, loaded from `/ocr/` (copied by `scripts/copy-ocr-assets.mjs`). |
+| `src/extract/extract.ts` | Groups text-layer items into lines, keeps the profile's rows, checks totals. |
+| `src/extract/hsbc.ts` | HSBC Singapore: OCR areas, row pattern tolerant of OCR slips, period, totals. |
+| `src/extract/exampleBank.ts` | The made-up text-layer bank used in tests. |
 | `src/extract/sanitise.ts` | Cleans each kept description. |
 | `src/ui/PagePreview.tsx` | Draws the covered page. The visible canvas only ever holds the row areas. |
 
-Adding a bank means adding a profile and a synthetic statement for its tests.
+Adding a bank means adding a profile and a synthetic statement with its layout and made-up
+details. Tests run the real pdf.js and, for OCR profiles, real Tesseract in Node.
 
 ### API
 
@@ -146,7 +181,7 @@ Not in v0: sending descriptions to an LLM. If added later, it gets only cleaned 
 Monthly totals are a `GROUP BY` over `transactions`. At this scale, query on demand and don't
 store pre-computed totals.
 
-## 5. Privacy on the server
+## 6. Privacy on the server
 
 A transaction history tied to an account is still personal data, so we never describe it as
 anonymous.
@@ -158,11 +193,11 @@ anonymous.
 - Real statements are never committed to the repo (`*.pdf` is gitignored). Test statements are
   generated from code.
 
-## 6. Stack
+## 7. Stack
 
 | Layer | Choice |
 | --- | --- |
-| Frontend | TypeScript, Vite, React, `pdfjs-dist`. Self-hosted IBM Plex Sans. |
+| Frontend | TypeScript, Vite, React, `pdfjs-dist`, `tesseract.js`. Self-hosted IBM Plex Sans. |
 | Frontend hosting | Cloudflare Pages, with CSP in `_headers` |
 | API routing | Cloudflare Worker on `/api/*` forwarding to Cloud Run |
 | Backend | Node and TypeScript (Hono or Fastify) in one container on Cloud Run |
@@ -193,11 +228,12 @@ anonymous.
 Repo layout: pnpm workspace with `apps/web` now, and `apps/api`, `apps/edge` (the Worker) and
 `packages/shared` as they are built.
 
-## 7. Build order
+## 8. Build order
 
 Everything runs locally before any hosting is set up.
 
-1. **Browser only (done).** Parse, preview, review table. Nothing is sent.
+1. **Browser only (done).** Parse (text layer or OCR), totals check, preview, review table.
+   Nothing is sent.
 2. **Local API and Postgres.** API in Node, Postgres in Docker Compose, Vite proxies `/api`.
    Upload, dedupe, categorise, monthly charts.
 3. **Production image locally.** Run the API's Docker image against local Postgres.
@@ -205,17 +241,17 @@ Everything runs locally before any hosting is set up.
    cloud to test: the Neon connection from Cloud Run, IAM, deploys, Worker to Cloud Run
    forwarding, Cloudflare Access, domain, cold starts (Cloud Run and Neon both start from idle).
 
-## 8. Open questions
+## 9. Open questions
 
-1. Which real bank first?
+1. Do longer HSBC statements continue the table on page 2, and in what layout? Only a one-page
+   statement has been tried. If rows are missed, the totals check fails.
 2. Store the raw description as well as the cleaned one? (Leaning no.)
 3. Multi-currency: convert to a home currency for trends, or report per currency?
 
-## 9. Revisit as it grows
+## 10. Revisit as it grows
 
 - More banks: each is a profile plus a synthetic statement, added on its own.
-- Statement dates without a year (common on real statements) need the statement period to
-  work out the year.
+- OCR slips in descriptions could hurt categorisation; rules may need to tolerate them.
 - A second user: real sign-in, and `user_id` checks on every query.
 - Users in the EU: data residency for the database.
 - LLM categorisation for descriptions the rules don't recognise.

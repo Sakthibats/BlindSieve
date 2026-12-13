@@ -1,15 +1,15 @@
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 import { exampleBank } from "../src/extract/exampleBank";
-import { extractRows } from "../src/extract/extract";
-import { readTextItems } from "../src/pdf/readTextItems";
+import { readStatement } from "../src/readStatement";
 import { buildSyntheticStatement, EXPECTED_ROWS, IDENTITY_DETAILS } from "./syntheticStatement";
 
 // End to end on a generated PDF: real pdf.js text extraction, then our parser.
 describe("Example Bank statement", async () => {
   const bytes = await buildSyntheticStatement();
   const doc = await getDocument({ data: bytes }).promise;
-  const extraction = extractRows(await readTextItems(doc), exampleBank);
+  const noOcr = () => Promise.reject(new Error("Example Bank has a text layer"));
+  const extraction = await readStatement(doc, exampleBank, noOcr);
 
   it("finds every transaction row, across pages", () => {
     expect(extraction.rows).toEqual(EXPECTED_ROWS);

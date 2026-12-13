@@ -10,3 +10,6 @@ coverage/
 
 # Never commit statements. Test PDFs are generated from code.
 *.pdf
+
+# Copied from node_modules by apps/web/scripts/copy-ocr-assets.mjs
+apps/web/public/ocr/

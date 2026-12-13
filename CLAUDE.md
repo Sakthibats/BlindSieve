@@ -14,6 +14,10 @@ Neon. No sign-in while single-user.
   statement password) to the server. The upload payload is rows only.
 - Extraction is an allowlist: a bank profile keeps lines that match its row pattern and drops
   the rest. Don't switch to finding and removing PII.
+- OCR profiles read only their listed page areas. Keep the name, card number and address
+  outside those areas.
+- OCR runs in the browser with Tesseract assets served from our origin (`public/ocr/`), never
+  a CDN.
 - No third-party scripts, fonts or network calls in the app.
 - The server rejects unexpected fields. Never log request or response bodies, and never put
   statement data in URLs.
@@ -33,10 +37,11 @@ Neon. No sign-in while single-user.
 
 ## Layout
 
-- `apps/web/src/pdf/`: opening PDFs and reading positioned text (pdf.js)
-- `apps/web/src/extract/`: line grouping, bank profiles, description cleaning
+- `apps/web/src/pdf/`: opening PDFs and reading the text layer (pdf.js)
+- `apps/web/src/ocr/`: OCR of page areas for statements with no text layer (Tesseract)
+- `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`), totals check, cleaning
 - `apps/web/src/ui/`: redacted page preview, rows table
-- `apps/web/test/`: Vitest tests and the synthetic statement builder
+- `apps/web/test/`: Vitest tests and the synthetic statement builders
 
 ## Commands
 
@@ -47,5 +52,5 @@ Run from the repo root (Node 22, pnpm via `corepack enable pnpm`):
 - `pnpm test`
 - `pnpm typecheck`
 - `pnpm build`
-- `pnpm --filter web fixture`: writes the synthetic statement to
-  `apps/web/test/fixtures/example-bank.pdf` to try in the app
+- `pnpm --filter web fixture`: writes synthetic statements (`example-bank.pdf`, `hsbc-sg.pdf`)
+  to `apps/web/test/fixtures/` to try in the app

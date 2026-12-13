@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { exampleBank, parseAmountMinor } from "../src/extract/exampleBank";
+import { parseExampleBankLine } from "../src/extract/exampleBank";
+import { parseAmountMinor } from "../src/extract/parse";
 import { groupLines } from "../src/extract/extract";
 import { sanitiseDescription } from "../src/extract/sanitise";
 import type { TextItem } from "../src/extract/types";
@@ -21,9 +22,9 @@ describe("sanitiseDescription", () => {
   });
 });
 
-describe("exampleBank.parseLine", () => {
+describe("parseExampleBankLine", () => {
   it("reads a spending row", () => {
-    expect(exampleBank.parseLine("02 Nov 2026 GRAB *RIDE 14.20")).toEqual({
+    expect(parseExampleBankLine("02 Nov 2026 GRAB *RIDE 14.20")).toEqual({
       date: "2026-11-02",
       description: "GRAB *RIDE",
       amountMinor: 1420,
@@ -31,7 +32,7 @@ describe("exampleBank.parseLine", () => {
   });
 
   it("makes credits negative", () => {
-    expect(exampleBank.parseLine("10 Nov 2026 PAYMENT - THANK YOU 1,250.00 CR")?.amountMinor).toBe(
+    expect(parseExampleBankLine("10 Nov 2026 PAYMENT - THANK YOU 1,250.00 CR")?.amountMinor).toBe(
       -125000,
     );
   });
@@ -44,7 +45,7 @@ describe("exampleBank.parseLine", () => {
     "31 Feb 2026 IMPOSSIBLE DATE 1.00",
     "02 Nov 2026 14.20",
   ])("ignores %s", (line) => {
-    expect(exampleBank.parseLine(line)).toBeNull();
+    expect(parseExampleBankLine(line)).toBeNull();
   });
 });
 

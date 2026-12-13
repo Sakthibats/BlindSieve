@@ -1,9 +1,11 @@
 import type { Row } from "../extract/types";
 
+export function formatMinor(amountMinor: number, currency: string): string {
+  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / 100);
+}
+
 function formatAmount(row: Row): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: row.currency }).format(
-    row.amountMinor / 100,
-  );
+  return formatMinor(row.amountMinor, row.currency);
 }
 
 export function RowsTable({ rows }: { rows: Row[] }) {

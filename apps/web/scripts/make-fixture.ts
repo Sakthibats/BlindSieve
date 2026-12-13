@@ -1,11 +1,17 @@
-// Writes the synthetic Example Bank statement to a PDF you can open in the app.
-// *.pdf is gitignored, so it is never committed.
+// Writes the synthetic statements to PDFs you can open in the app.
+// *.pdf is gitignored, so they are never committed.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSyntheticHsbc } from "../test/syntheticHsbc";
 import { buildSyntheticStatement } from "../test/syntheticStatement";
 
-const out = resolve(dirname(fileURLToPath(import.meta.url)), "../test/fixtures/example-bank.pdf");
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, await buildSyntheticStatement());
-console.log(`Wrote ${out}`);
+const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../test/fixtures");
+mkdirSync(dir, { recursive: true });
+for (const [name, build] of [
+  ["example-bank.pdf", buildSyntheticStatement],
+  ["hsbc-sg.pdf", buildSyntheticHsbc],
+] as const) {
+  writeFileSync(resolve(dir, name), await build());
+  console.log(`Wrote ${resolve(dir, name)}`);
+}

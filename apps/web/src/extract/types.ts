@@ -1,4 +1,4 @@
-/** A piece of text from the PDF, in PDF units. `y` is the baseline, measured from the page bottom. */
+/** A piece of text from the PDF's text layer, in PDF units. `y` is the baseline, from the page bottom. */
 export interface TextItem {
   page: number;
   text: string;
@@ -6,13 +6,6 @@ export interface TextItem {
   y: number;
   width: number;
   height: number;
-}
-
-/** Text items that share a baseline, left to right. */
-export interface Line {
-  page: number;
-  items: TextItem[];
-  text: string;
 }
 
 /** A rectangle on a page, in PDF units, measured from the bottom left. */
@@ -24,9 +17,25 @@ export interface Region {
   height: number;
 }
 
+/** One line of text, from the text layer or from OCR, and where it is on the page. */
+export interface Line {
+  page: number;
+  text: string;
+  region: Region;
+}
+
+/** A page area to OCR, in PDF units, measured from the top left (as the page is seen). */
+export interface OcrArea {
+  page: number;
+  x: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 /** One transaction. This is the only shape of data that may leave the device. */
 export interface Row {
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD, the date the card was used. */
   date: string;
   /** Cleaned by sanitiseDescription. */
   description: string;
@@ -36,26 +45,51 @@ export interface Row {
   currency: string;
 }
 
-/** What a bank profile reads from one line of text, before cleaning. */
+/** What a bank profile reads from one line, before cleaning. */
 export interface ParsedLine {
   date: string;
   description: string;
   amountMinor: number;
 }
 
+/** Totals printed on the statement, used to check the rows. Read on the device, never sent. */
+export interface Totals {
+  previousBalanceMinor: number;
+  debitsMinor: number;
+  creditsMinor: number;
+  totalDueMinor: number;
+}
+
+export interface ProfileResult {
+  rows: { line: Line; parsed: ParsedLine }[];
+  /** Null when the statement's totals could not be found. */
+  totals: Totals | null;
+}
+
 /**
- * One bank's statement layout. `parseLine` returns null for every line that is not a
- * transaction row: anything it does not recognise is dropped.
+ * One bank's statement layout. `read` returns only the lines it recognises as transaction
+ * rows: anything it does not recognise is dropped.
  */
 export interface BankProfile {
   id: string;
   name: string;
   currency: string;
-  parseLine(text: string): ParsedLine | null;
+  /** Where the text comes from: the PDF's text layer, or OCR of these page areas. */
+  source: { kind: "text" } | { kind: "ocr"; areas: OcrArea[] };
+  read(lines: Line[]): ProfileResult;
+}
+
+export interface Check {
+  label: string;
+  expectedMinor: number;
+  foundMinor: number;
+  ok: boolean;
 }
 
 export interface Extraction {
   rows: Row[];
   /** Where each kept row is on the page, for the redacted preview. */
   kept: Region[];
+  /** Rows checked against the statement's totals. Null when no totals were found. */
+  checks: Check[] | null;
 }

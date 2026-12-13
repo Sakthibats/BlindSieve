@@ -10,10 +10,11 @@ number and statement password never leave your device, and BlindSieve does not s
 
 ## Status
 
-Step 1 of 4: the browser part works locally. It reads a statement, shows a covered preview with
-only the transaction rows visible, and lists the exact data that would be sent. Nothing is sent
-yet. It reads a made-up "Example Bank" layout until a real bank is chosen. See
-[docs/design.md](docs/design.md) for the design and build order.
+Step 1 of 4: the browser part works locally. It reads HSBC Singapore credit card statements
+(with on-device OCR, since they have no text layer), checks the rows against the statement's
+own totals, shows a covered preview with only the transaction rows visible, and lists the exact
+data that would be sent. Nothing is sent yet. See [docs/design.md](docs/design.md) for the
+design and build order.
 
 ## Run it locally
 

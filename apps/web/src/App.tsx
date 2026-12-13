@@ -1,15 +1,15 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useState, type FormEvent } from "react";
 import { exampleBank } from "./extract/exampleBank";
-import { extractRows } from "./extract/extract";
-import type { Extraction } from "./extract/types";
+import { hsbcSingapore } from "./extract/hsbc";
+import type { BankProfile, Check, Extraction } from "./extract/types";
+import { browserRecognise } from "./ocr/browserOcr";
 import { openPdf, PasswordNeeded } from "./pdf/openPdf";
-import { readTextItems } from "./pdf/readTextItems";
+import { readStatement } from "./readStatement";
 import { PagePreview } from "./ui/PagePreview";
-import { RowsTable } from "./ui/RowsTable";
+import { formatMinor, RowsTable } from "./ui/RowsTable";
 
-// Only one bank is supported so far.
-const profile = exampleBank;
+const PROFILES: BankProfile[] = [hsbcSingapore, exampleBank];
 
 type State =
   | { kind: "empty" }
@@ -20,14 +20,19 @@ type State =
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "empty" });
+  const [profile, setProfile] = useState<BankProfile>(PROFILES[0]);
+
+  function reset() {
+    if (state.kind === "read") void state.doc.loadingTask.destroy();
+  }
 
   async function read(fileName: string, bytes: Uint8Array, password?: string) {
-    if (state.kind === "read") void state.doc.loadingTask.destroy();
+    reset();
     setState({ kind: "reading", fileName });
+
+    let doc: PDFDocumentProxy;
     try {
-      const doc = await openPdf(bytes, password);
-      const extraction = extractRows(await readTextItems(doc), profile);
-      setState({ kind: "read", fileName, doc, extraction });
+      doc = await openPdf(bytes, password);
     } catch (error) {
       if (error instanceof PasswordNeeded) {
         setState({ kind: "password", fileName, bytes, incorrect: error.incorrect });
@@ -38,7 +43,25 @@ export function App() {
           message: "This file couldn't be opened as a PDF. Choose a statement PDF from your bank.",
         });
       }
+      return;
     }
+
+    try {
+      const extraction = await readStatement(doc, profile, browserRecognise);
+      setState({ kind: "read", fileName, doc, extraction });
+    } catch {
+      setState({
+        kind: "failed",
+        fileName,
+        message: "This statement couldn't be read. Reload the page and try again.",
+      });
+    }
+  }
+
+  function onBank(id: string) {
+    reset();
+    setProfile(PROFILES.find((p) => p.id === id) ?? PROFILES[0]);
+    setState({ kind: "empty" });
   }
 
   async function onFile(file: File | undefined) {
@@ -64,6 +87,20 @@ export function App() {
       </header>
 
       <section className="picker" aria-label="Choose a statement">
+        <label className="bank">
+          Bank
+          <select
+            value={profile.id}
+            disabled={state.kind === "reading"}
+            onChange={(event) => onBank(event.target.value)}
+          >
+            {PROFILES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="button">
           {state.kind === "empty" ? "Choose a statement PDF" : "Choose another statement"}
           <input
@@ -72,10 +109,15 @@ export function App() {
             onChange={(event) => void onFile(event.target.files?.[0])}
           />
         </label>
-        <p className="hint">Reads {profile.name} statements.</p>
       </section>
 
-      {state.kind === "reading" && <p role="status">Reading {state.fileName}…</p>}
+      {state.kind === "reading" && (
+        <p role="status">
+          Reading {state.fileName}…
+          {profile.source.kind === "ocr" &&
+            " This statement is read as an image, which takes a few seconds."}
+        </p>
+      )}
 
       {state.kind === "failed" && (
         <p role="alert" className="problem">
@@ -99,18 +141,27 @@ export function App() {
         </form>
       )}
 
-      {state.kind === "read" && <Result doc={state.doc} extraction={state.extraction} />}
+      {state.kind === "read" && (
+        <Result doc={state.doc} extraction={state.extraction} profile={profile} />
+      )}
     </div>
   );
 }
 
-function Result({ doc, extraction }: { doc: PDFDocumentProxy; extraction: Extraction }) {
+interface ResultProps {
+  doc: PDFDocumentProxy;
+  extraction: Extraction;
+  profile: BankProfile;
+}
+
+function Result({ doc, extraction, profile }: ResultProps) {
   const pages = Array.from({ length: doc.numPages }, (_, index) => index + 1);
 
   if (extraction.rows.length === 0) {
     return (
       <p role="alert" className="problem">
-        No transactions found. This might not be a {profile.name} statement. Nothing has been sent.
+        No transactions found. Check that this is a {profile.name} statement, or choose another
+        bank. Nothing has been sent.
       </p>
     );
   }
@@ -134,6 +185,7 @@ function Result({ doc, extraction }: { doc: PDFDocumentProxy; extraction: Extrac
         <h2>
           {extraction.rows.length} transactions to send
         </h2>
+        <TotalsCheck checks={extraction.checks} currency={profile.currency} />
         <RowsTable rows={extraction.rows} />
         <details>
           <summary>Show the exact data</summary>
@@ -147,5 +199,40 @@ function Result({ doc, extraction }: { doc: PDFDocumentProxy; extraction: Extrac
         </p>
       </section>
     </main>
+  );
+}
+
+function TotalsCheck({ checks, currency }: { checks: Check[] | null; currency: string }) {
+  if (!checks) {
+    return (
+      <p className="check warn" role="status">
+        This statement's totals couldn't be found, so these rows haven't been checked. Compare them
+        with your statement before sending.
+      </p>
+    );
+  }
+  const failed = checks.filter((check) => !check.ok);
+  if (failed.length === 0) {
+    return (
+      <p className="check ok" role="status">
+        These rows add up to the statement's own totals.
+      </p>
+    );
+  }
+  return (
+    <div className="check warn" role="alert">
+      <p>
+        These rows don't add up to the statement's totals, so an amount may have been misread.
+        Compare each row with your statement before sending.
+      </p>
+      <ul>
+        {failed.map((check) => (
+          <li key={check.label}>
+            {check.label}: statement {formatMinor(check.expectedMinor, currency)}, rows{" "}
+            {formatMinor(check.foundMinor, currency)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
