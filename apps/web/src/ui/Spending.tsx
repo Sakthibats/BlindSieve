@@ -2,6 +2,7 @@ import type { Category, MonthlyTotal, Transaction } from "@blindsieve/shared";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatMinor } from "./RowsTable";
+import { colourOf, SpendingChart } from "./SpendingChart";
 
 // All statements are in one currency for now (see the multi-currency open question).
 const CURRENCY = "SGD";
@@ -25,7 +26,10 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
 
   const loadTotals = useCallback(async () => {
     try {
-      const [all, monthly] = await Promise.all([api.categories(), api.monthly("2000-01", "2099-12")]);
+      const [all, monthly] = await Promise.all([
+        api.categories(),
+        api.monthly("2000-01", "2099-12"),
+      ]);
       setCategories(all);
       setTotals(monthly);
       setMonth((current) => current ?? monthly.at(-1)?.month ?? null);
@@ -57,16 +61,23 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
 
   if (problem) {
     return (
-      <p className="problem" role="alert">
+      <p className="status bad result-empty" role="alert">
         {problem}
       </p>
     );
   }
-  if (!totals) return <p role="status">Loading your spending…</p>;
+  if (!totals) {
+    return (
+      <p className="note result-empty" role="status">
+        Loading your spending…
+      </p>
+    );
+  }
   if (totals.length === 0) {
     return (
       <section className="empty">
-        <p>No statements yet. Add one to see where your money goes each month.</p>
+        <h1>No spending yet</h1>
+        <p>Add a statement to see where your money goes each month.</p>
         <button type="button" className="button" onClick={onAddStatement}>
           Add a statement
         </button>
@@ -82,11 +93,26 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
   const spending = used.filter((c) => c.name !== CREDITS);
   const credits = used.filter((c) => c.name === CREDITS);
   const spentIn = (m: string) => spending.reduce((sum, c) => sum + amount(c.id, m), 0);
+  const latest = months[months.length - 1];
+  const latestCount = spending.filter((c) => amount(c.id, latest) > 0).length;
 
   return (
     <main className="spending">
-      <section aria-label="Spending by category">
-        <h2>Spending by category</h2>
+      <header className="spending-head">
+        <h1>Spending</h1>
+        <p>
+          {monthName(latest)}: {formatMinor(spentIn(latest), CURRENCY)} spent across {latestCount}{" "}
+          {latestCount === 1 ? "category" : "categories"}.
+        </p>
+      </header>
+
+      <section aria-labelledby="chart-title">
+        <h2 id="chart-title">Each month</h2>
+        <SpendingChart months={months} series={spending} amount={amount} currency={CURRENCY} />
+      </section>
+
+      <section aria-labelledby="totals-title">
+        <h2 id="totals-title">By category</h2>
         <div className="scroll">
           <table className="rows totals">
             <thead>
@@ -102,7 +128,10 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
             <tbody>
               {spending.map((c) => (
                 <tr key={c.id}>
-                  <th scope="row">{c.name}</th>
+                  <th scope="row">
+                    <span className="swatch" style={{ background: colourOf(c.name) }} />
+                    {c.name}
+                  </th>
                   {months.map((m) => (
                     <td key={m} className="amount">
                       {amount(c.id, m) ? formatMinor(amount(c.id, m), CURRENCY) : ""}
@@ -133,10 +162,10 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
         </div>
       </section>
 
-      <section aria-label="Transactions">
+      <section aria-labelledby="transactions-title">
         <div className="section-head">
-          <h2>Transactions</h2>
-          <label className="bank">
+          <h2 id="transactions-title">Transactions</h2>
+          <label className="field">
             Month
             <select value={month ?? ""} onChange={(event) => setMonth(event.target.value)}>
               {[...months].reverse().map((m) => (
@@ -147,43 +176,45 @@ export function Spending({ onAddStatement }: { onAddStatement: () => void }) {
             </select>
           </label>
         </div>
-        <table className="rows">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Description</th>
-              <th scope="col">Category</th>
-              <th scope="col" className="amount">
-                Amount
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="date">{row.date}</td>
-                <td>{row.description}</td>
-                <td>
-                  <select
-                    aria-label={`Category for ${row.description}`}
-                    value={row.categoryId ?? ""}
-                    onChange={(event) => void changeCategory(row, Number(event.target.value))}
-                  >
-                    {row.categoryId === null && <option value="">Uncategorised</option>}
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {nameOf.get(c.id)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className={row.amountMinor < 0 ? "amount credit" : "amount"}>
-                  {formatMinor(row.amountMinor, row.currency)}
-                </td>
+        <div className="scroll">
+          <table className="rows ledger">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Description</th>
+                <th scope="col">Category</th>
+                <th scope="col" className="amount">
+                  Amount
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="date">{row.date}</td>
+                  <td>{row.description}</td>
+                  <td>
+                    <select
+                      aria-label={`Category for ${row.description}`}
+                      value={row.categoryId ?? ""}
+                      onChange={(event) => void changeCategory(row, Number(event.target.value))}
+                    >
+                      {row.categoryId === null && <option value="">Uncategorised</option>}
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {nameOf.get(c.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={row.amountMinor < 0 ? "amount credit" : "amount"}>
+                    {formatMinor(row.amountMinor, row.currency)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </main>
   );

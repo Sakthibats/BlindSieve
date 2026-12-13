@@ -24,6 +24,7 @@ type State =
 export function AddStatement({ onSent }: { onSent: () => void }) {
   const [state, setState] = useState<State>({ kind: "empty" });
   const [profile, setProfile] = useState<BankProfile>(PROFILES[0]);
+  const [over, setOver] = useState(false);
 
   function reset() {
     if (state.kind === "read") void state.doc.loadingTask.destroy();
@@ -69,6 +70,10 @@ export function AddStatement({ onSent }: { onSent: () => void }) {
 
   async function onFile(file: File | undefined) {
     if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setState({ kind: "failed", fileName: file.name, message: "Choose a PDF statement." });
+      return;
+    }
     await read(file.name, new Uint8Array(await file.arrayBuffer()));
   }
 
@@ -79,64 +84,47 @@ export function AddStatement({ onSent }: { onSent: () => void }) {
     void read(state.fileName, state.bytes, typeof password === "string" ? password : "");
   }
 
-  return (
-    <>
-      <section className="picker" aria-label="Choose a statement">
-        <label className="bank">
-          Bank
-          <select
-            value={profile.id}
-            disabled={state.kind === "reading"}
-            onChange={(event) => onBank(event.target.value)}
-          >
-            {PROFILES.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="button">
-          {state.kind === "empty" ? "Choose a statement PDF" : "Choose another statement"}
-          <input
-            type="file"
-            accept="application/pdf"
-            onChange={(event) => void onFile(event.target.files?.[0])}
-          />
-        </label>
-      </section>
+  const busy = state.kind === "reading";
 
-      {state.kind === "reading" && (
-        <p role="status">
-          Reading {state.fileName}…
-          {profile.source.kind === "ocr" &&
-            " This statement is read as an image, which takes a few seconds."}
-        </p>
-      )}
+  const bankField = (
+    <label className="field">
+      Bank
+      <select value={profile.id} disabled={busy} onChange={(event) => onBank(event.target.value)}>
+        {PROFILES.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
-      {state.kind === "failed" && (
-        <p role="alert" className="problem">
-          {state.message}
-        </p>
-      )}
+  function fileButton(label: string, quiet = false) {
+    return (
+      <label className={quiet ? "button quiet" : "button"}>
+        {label}
+        <input
+          type="file"
+          accept="application/pdf"
+          disabled={busy}
+          onChange={(event) => {
+            void onFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+      </label>
+    );
+  }
 
-      {state.kind === "password" && (
-        <form className="password" onSubmit={onPassword}>
-          <label htmlFor="password">
-            {state.incorrect
-              ? "That password didn't open the file. Try again."
-              : `${state.fileName} is password-protected. The password is used only in this browser.`}
-          </label>
-          <div className="password-row">
-            <input id="password" name="password" type="password" autoComplete="off" autoFocus />
-            <button type="submit" className="button">
-              Open statement
-            </button>
-          </div>
-        </form>
-      )}
-
-      {state.kind === "read" && (
+  if (state.kind === "read") {
+    return (
+      <>
+        <div className="filebar mesh">
+          <p>
+            <strong>{state.fileName}</strong> <span className="note">read as {profile.name}</span>
+          </p>
+          {fileButton("Choose another statement", true)}
+        </div>
         <Result
           key={state.fileName}
           doc={state.doc}
@@ -144,8 +132,69 @@ export function AddStatement({ onSent }: { onSent: () => void }) {
           profile={profile}
           onSent={onSent}
         />
-      )}
-    </>
+      </>
+    );
+  }
+
+  return (
+    <main
+      className={over ? "drop mesh over" : "drop mesh"}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!busy) setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        if (!busy) void onFile(event.dataTransfer.files[0]);
+      }}
+    >
+      <div className="drop-copy">
+        <h1>Drop a statement to read it in this browser</h1>
+        <p>
+          Your name, address and card number stay on this device. Only the transaction rows are
+          sent, and only after you check them.
+        </p>
+
+        <div className="drop-controls">
+          {bankField}
+          {fileButton("Choose a PDF")}
+        </div>
+
+        {state.kind === "reading" && (
+          <p className="drop-state" role="status">
+            Reading {state.fileName}…
+            {profile.source.kind === "ocr" &&
+              " This statement is read as an image, which takes a few seconds."}
+          </p>
+        )}
+
+        {state.kind === "failed" && (
+          <p role="alert" className="drop-state problem">
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === "password" && (
+          <form className="password" onSubmit={onPassword}>
+            <label htmlFor="password">
+              {state.incorrect
+                ? "That password didn't open the file. Try again."
+                : `${state.fileName} is password-protected. The password is used only in this browser.`}
+            </label>
+            <div className="password-row field">
+              <input id="password" name="password" type="password" autoComplete="off" autoFocus />
+              <button type="submit" className="button">
+                Open statement
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </main>
   );
 }
 
@@ -161,7 +210,7 @@ function Result({ doc, extraction, profile, onSent }: ResultProps) {
 
   if (extraction.rows.length === 0) {
     return (
-      <p role="alert" className="problem">
+      <p role="alert" className="status bad result-empty">
         No transactions found. Check that this is a {profile.name} statement, or choose another
         bank. Nothing has been sent.
       </p>
@@ -169,22 +218,19 @@ function Result({ doc, extraction, profile, onSent }: ResultProps) {
   }
 
   return (
-    <main className="result">
-      <section className="preview" aria-label="Redacted preview">
-        <h2>What we keep from your statement</h2>
-        <p className="note">Everything covered stays on this device.</p>
+    <div className="result">
+      <section className="preview" aria-labelledby="preview-title">
+        <h2 id="preview-title">What we keep from your statement</h2>
+        <p className="note">
+          The marked rows are the only part sent. Everything under the mesh stays on this device.
+        </p>
         {pages.map((pageNumber) => (
-          <PagePreview
-            key={pageNumber}
-            doc={doc}
-            pageNumber={pageNumber}
-            kept={extraction.kept}
-          />
+          <PagePreview key={pageNumber} doc={doc} pageNumber={pageNumber} kept={extraction.kept} />
         ))}
       </section>
 
       <SendPanel extraction={extraction} profile={profile} onSent={onSent} />
-    </main>
+    </div>
   );
 }
 
@@ -197,6 +243,7 @@ type Sending =
 function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
   const [cardLabel, setCardLabel] = useState(`${profile.name} card`);
   const [sending, setSending] = useState<Sending>({ kind: "ready" });
+  const count = extraction.rows.length;
 
   let upload: Upload | undefined;
   let problem: string | null = null;
@@ -220,8 +267,10 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
   }
 
   return (
-    <section className="send" aria-label="Data to send">
-      <h2>{extraction.rows.length} transactions to send</h2>
+    <section className="send" aria-labelledby="send-title">
+      <h2 id="send-title">
+        {count} {count === 1 ? "transaction" : "transactions"} ready to send
+      </h2>
       <TotalsCheck checks={extraction.checks} currency={profile.currency} />
       <RowsTable rows={extraction.rows} />
 
@@ -246,7 +295,7 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
       </details>
 
       {sending.kind === "sent" ? (
-        <div className="check ok" role="status">
+        <div className="status good sent" role="status">
           <p>
             Saved {sending.result.inserted} transactions
             {sending.result.duplicates > 0 &&
@@ -258,14 +307,16 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
           </button>
         </div>
       ) : (
-        <>
+        <div className="sent">
           <button
             type="button"
-            className="button"
+            className="button wide"
             disabled={!upload || sending.kind === "sending"}
             onClick={() => void send()}
           >
-            {sending.kind === "sending" ? "Sending…" : "Send to BlindSieve"}
+            {sending.kind === "sending"
+              ? "Sending…"
+              : `Send ${count} ${count === 1 ? "transaction" : "transactions"}`}
           </button>
           <p className="note">Only the data above is sent. Nothing has left this device yet.</p>
           {sending.kind === "failed" && (
@@ -273,7 +324,7 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
               {sending.message}
             </p>
           )}
-        </>
+        </div>
       )}
     </section>
   );
@@ -282,7 +333,7 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
 function TotalsCheck({ checks, currency }: { checks: Check[] | null; currency: string }) {
   if (!checks) {
     return (
-      <p className="check warn" role="status">
+      <p className="status bad" role="status">
         This statement's totals couldn't be found, so these rows haven't been checked. Compare them
         with your statement before sending.
       </p>
@@ -291,13 +342,13 @@ function TotalsCheck({ checks, currency }: { checks: Check[] | null; currency: s
   const failed = checks.filter((check) => !check.ok);
   if (failed.length === 0) {
     return (
-      <p className="check ok" role="status">
+      <p className="status good" role="status">
         These rows add up to the statement's own totals.
       </p>
     );
   }
   return (
-    <div className="check warn" role="alert">
+    <div className="status bad" role="alert">
       <p>
         These rows don't add up to the statement's totals, so an amount may have been misread.
         Compare each row with your statement before sending.
