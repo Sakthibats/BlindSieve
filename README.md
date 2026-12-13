@@ -10,7 +10,22 @@ number and statement password never leave your device, and BlindSieve does not s
 
 ## Status
 
-Early stage. No application code yet.
+Step 1 of 4: the browser part works locally. It reads a statement, shows a covered preview with
+only the transaction rows visible, and lists the exact data that would be sent. Nothing is sent
+yet. It reads a made-up "Example Bank" layout until a real bank is chosen. See
+[docs/design.md](docs/design.md) for the design and build order.
+
+## Run it locally
+
+Needs Node 22 or later.
+
+```sh
+corepack enable pnpm
+pnpm install
+pnpm dev                      # http://localhost:5173
+pnpm --filter web fixture     # makes a synthetic statement to try
+pnpm test
+```
 
 ## Claude Code skills
 

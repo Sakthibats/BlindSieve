@@ -1,0 +1,227 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+
+:root {
+  --paper: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #1b2130;
+  --muted: #5b6475;
+  --rule: #d5dae1;
+  --cover: #27304a; /* also in PagePreview.tsx */
+  --accent: #1f6f66;
+  --problem: #a23b2a;
+
+  --step--1: 0.875rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-3: 2.441rem;
+
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 4rem;
+}
+
+.masthead h1 {
+  margin: 0;
+  font-size: var(--step-3);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.promise {
+  max-width: 34em;
+  margin: 0.75rem 0 0;
+  font-size: var(--step-1);
+  color: var(--muted);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin: 2.5rem 0 2rem;
+}
+
+.hint,
+.note {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.625rem 1.125rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  background: var(--rule);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.button input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.button:has(input:focus-visible),
+.button:focus-visible,
+input[type="password"]:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.problem {
+  max-width: 40em;
+  color: var(--problem);
+}
+
+.password {
+  max-width: 32rem;
+}
+
+.password-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.password input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.result h2 {
+  margin: 0 0 0.25rem;
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.page {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 1rem;
+  border-radius: 4px;
+}
+
+.send {
+  position: sticky;
+  top: 1.5rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.rows {
+  width: 100%;
+  margin: 1rem 0;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.rows th {
+  padding: 0 0.5rem 0.5rem 0;
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows td {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.rows .date {
+  white-space: nowrap;
+}
+
+.rows .amount {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rows .credit {
+  color: var(--accent);
+}
+
+details {
+  margin-bottom: 1.25rem;
+  font-size: var(--step--1);
+}
+
+summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+pre {
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.75rem;
+  background: var(--paper);
+  border-radius: 4px;
+}
+
+#send-status {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 52rem) {
+  .app {
+    padding-top: 2rem;
+  }
+
+  .result {
+    grid-template-columns: 1fr;
+  }
+
+  .send {
+    position: static;
+  }
+}
