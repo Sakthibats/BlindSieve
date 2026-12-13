@@ -17,8 +17,11 @@ Neon. No sign-in while single-user.
 - No third-party scripts, fonts or network calls in the app.
 - The server rejects unexpected fields. Never log request or response bodies, and never put
   statement data in URLs.
-- Never read, copy or ask for a real statement. Real statements live in `~/BlindSieveData/`,
-  outside the repo. Test statements are generated from code (`apps/web/test/syntheticStatement.ts`).
+- Real statements live only in `~/BlindSieveData/`, outside the repo. Read one only when the user
+  asks, to learn a bank's layout. Never copy a real detail (name, address, card number, real
+  merchants or amounts) into the repo: not in test statements, code, comments or commit
+  messages. Test statements copy the layout with made-up values and are generated from code
+  (`apps/web/test/syntheticStatement.ts`).
 - If a change could send more data off the device, stop and ask first.
 
 ## How to work
