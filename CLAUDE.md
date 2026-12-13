@@ -5,7 +5,8 @@ cleaned transaction rows (date, description, amount, currency) are sent to the b
 stores them for category analytics and monthly trends.
 
 Design: [docs/design.md](docs/design.md). Read it before changing the parser, the API or the
-data model. Stack: Vite + React + pdf.js on Cloudflare Pages, API on Cloud Run, Postgres.
+data model. Stack: Vite + React + pdf.js on Cloudflare Pages, API on Cloud Run, Postgres on
+Neon. No sign-in while single-user.
 
 ## Privacy rules (non-negotiable)
 

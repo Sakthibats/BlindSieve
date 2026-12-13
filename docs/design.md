@@ -153,7 +153,7 @@ anonymous.
 
 - Never log request or response bodies. Cloud Run logs every request URL, so never put
   descriptions or amounts in URLs or query strings.
-- Encrypt data at rest (default on Cloud SQL).
+- Encrypt data at rest (Neon does this by default) and connect over TLS only.
 - `DELETE /api/account` removes everything for that user.
 - Real statements are never committed to the repo (`*.pdf` is gitignored). Test statements are
   generated from code.
@@ -167,13 +167,28 @@ anonymous.
 | API routing | Cloudflare Worker on `/api/*` forwarding to Cloud Run |
 | Backend | Node and TypeScript (Hono or Fastify) in one container on Cloud Run |
 | Shared schema | zod, in `packages/shared` (added with the API) |
-| Database | Postgres: Cloud SQL, or Neon's free tier to start (open question) |
+| Database | Postgres on Neon (free plan), same region as Cloud Run. Local dev: Postgres in Docker |
 | Database access | Drizzle ORM, `drizzle-kit` migrations |
-| Auth | Firebase Authentication (Identity Platform), or none while single-user (open question) |
-| Secrets | GCP Secret Manager; Wrangler secrets for the Worker |
+| Access | No sign-in while single-user. Once hosted, Cloudflare Access gates the app and `/api` |
+| Secrets | GCP Secret Manager (incl. the Neon connection string); Wrangler secrets for the Worker |
 | Images | Artifact Registry |
 | CI/CD | GitHub Actions; GCP access through Workload Identity Federation, no JSON keys |
 | Tests | Vitest; Playwright for end-to-end once the API exists |
+
+### Why these choices
+
+- **Postgres, not NoSQL.** The data is fixed-shape rows, and the main queries are `GROUP BY`
+  month and category. Dedupe is a unique constraint, recategorising is one `UPDATE`, and a fixed
+  schema refuses fields the API should never have accepted. A document store would need running
+  totals kept on every write.
+- **Neon, not Supabase or Cloud SQL.** BlindSieve is used about once a month. Neon's free plan
+  scales to zero after 5 minutes idle and wakes on the next connection. Supabase's free plan
+  pauses after a week of low activity and needs a manual restore; its API, auth and storage
+  overlap with Cloud Run. Cloud SQL costs from about $10 a month. Moving away later is a
+  `pg_dump` and a new connection string.
+- **No sign-in yet, but never an open API.** With one user, building sign-in can wait. The hosted
+  app and `/api` still sit behind Cloudflare Access, so only the owner's account reaches them.
+  Revisit (for example Firebase Auth or passkeys) before a second user.
 
 Repo layout: pnpm workspace with `apps/web` now, and `apps/api`, `apps/edge` (the Worker) and
 `packages/shared` as they are built.
@@ -187,22 +202,21 @@ Everything runs locally before any hosting is set up.
    Upload, dedupe, categorise, monthly charts.
 3. **Production image locally.** Run the API's Docker image against local Postgres.
 4. **Hosting.** Cloudflare Pages and Worker, Cloud Run, the database, CI. Only these need the
-   cloud to test: Cloud SQL connection, IAM, deploys, Worker to Cloud Run forwarding, domain,
-   cold starts.
+   cloud to test: the Neon connection from Cloud Run, IAM, deploys, Worker to Cloud Run
+   forwarding, Cloudflare Access, domain, cold starts (Cloud Run and Neon both start from idle).
 
 ## 8. Open questions
 
 1. Which real bank first?
-2. Database: Cloud SQL (all in GCP, from about $10 a month) or Neon (free to start)?
-3. Auth: Firebase sign-in from the start, or none while single-user?
-4. Store the raw description as well as the cleaned one? (Leaning no.)
-5. Multi-currency: convert to a home currency for trends, or report per currency?
+2. Store the raw description as well as the cleaned one? (Leaning no.)
+3. Multi-currency: convert to a home currency for trends, or report per currency?
 
 ## 9. Revisit as it grows
 
 - More banks: each is a profile plus a synthetic statement, added on its own.
 - Statement dates without a year (common on real statements) need the statement period to
   work out the year.
+- A second user: real sign-in, and `user_id` checks on every query.
 - Users in the EU: data residency for the database.
 - LLM categorisation for descriptions the rules don't recognise.
 - Budgets and alerts built on the same monthly totals.
