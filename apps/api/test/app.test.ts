@@ -1,0 +1,156 @@
+import { PGlite } from "@electric-sql/pglite";
+import type { Category, MonthlyTotal, Transaction, Upload, UploadResult } from "@blindsieve/shared";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
+import type { Db } from "../src/db/client";
+import * as schema from "../src/db/schema";
+import { seed } from "../src/db/seed";
+
+// One in-memory Postgres (PGlite) with the real migrations and seed data. Each test starts with
+// no users, so no statements or transactions either.
+async function migratedDb() {
+  const db = drizzle(new PGlite(), { schema }) as unknown as Db;
+  await migrate(db as never, { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
+  await seed(db);
+  return db;
+}
+
+type App = ReturnType<typeof createApp>;
+
+// Made-up statement rows.
+const upload: Upload = {
+  issuer: "hsbc-sg",
+  cardLabel: "Everyday card",
+  periodStart: "2026-10-08",
+  periodEnd: "2026-11-07",
+  rows: [
+    { date: "2026-10-12", description: "KOPI CORNER PTE LTD", amountMinor: 850, currency: "SGD" },
+    { date: "2026-10-17", description: "GRAB *FOOD", amountMinor: 2340, currency: "SGD" },
+    { date: "2026-10-17", description: "GRAB *RIDE", amountMinor: 1200, currency: "SGD" },
+    { date: "2026-10-17", description: "GRAB *RIDE", amountMinor: 1200, currency: "SGD" },
+    { date: "2026-10-25", description: "OCBC VISA DIRECT SG", amountMinor: -30000, currency: "SGD" },
+    { date: "2026-11-02", description: "FAIRMART SUPERSTORE", amountMinor: 121575, currency: "SGD" },
+    { date: "2026-11-03", description: "NTUC FAIRPRICE", amountMinor: 4560, currency: "SGD" },
+  ],
+};
+
+async function call<T>(app: App, method: string, path: string, body?: unknown) {
+  const response = await app.request(path, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : null) as T, text };
+}
+
+async function categoryNames(app: App) {
+  const { body } = await call<Category[]>(app, "GET", "/api/categories");
+  return new Map(body.map((c) => [c.id, c.name]));
+}
+
+describe("API", () => {
+  let db: Db;
+  let app: App;
+  beforeAll(async () => {
+    db = await migratedDb();
+  });
+  beforeEach(async () => {
+    await db.execute(sql`delete from users`);
+    app = createApp(db);
+  });
+
+  it("stores an upload and categorises each row", async () => {
+    const result = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({ inserted: 7, duplicates: 0 });
+
+    const names = await categoryNames(app);
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body.map((t) => [t.description, names.get(t.categoryId!)])).toEqual([
+      ["KOPI CORNER PTE LTD", "Other"],
+      ["GRAB *FOOD", "Dining"],
+      ["GRAB *RIDE", "Transport"],
+      ["GRAB *RIDE", "Transport"],
+      ["OCBC VISA DIRECT SG", "Payments and credits"],
+    ]);
+  });
+
+  it("adds nothing when the same statement is uploaded again", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const again = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    expect(again.body).toMatchObject({ inserted: 0, duplicates: 7 });
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body).toHaveLength(5);
+  });
+
+  it.each([
+    ["an extra top-level field", { ...upload, cardNumber: "4000123456789010" }],
+    ["an extra row field", { ...upload, rows: [{ ...upload.rows[0], cardholder: "JANE" }] }],
+    ["a card number in a description", { ...upload, rows: [{ ...upload.rows[0], description: "REFUND 4000 1234 5678 9010" }] }],
+    ["a long number in a description", { ...upload, rows: [{ ...upload.rows[0], description: "TRANSFER 98765432" }] }],
+    ["a long number in the card name", { ...upload, cardLabel: "Card 40001234" }],
+    ["a fractional amount", { ...upload, rows: [{ ...upload.rows[0], amountMinor: 8.5 }] }],
+  ])("rejects %s without echoing it", async (_, body) => {
+    const result = await call(app, "POST", "/api/statements", body);
+    expect(result.status).toBe(400);
+    expect(result.text).not.toMatch(/4000|JANE|98765432|40001234/);
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body).toHaveLength(0);
+  });
+
+  it("lets the user change a category", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const names = await categoryNames(app);
+    const dining = [...names].find(([, name]) => name === "Dining")![0];
+    const [kopi] = (await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10")).body;
+
+    const patch = await call(app, "PATCH", `/api/transactions/${kopi.id}`, { categoryId: dining });
+    expect(patch.status).toBe(204);
+    const [after] = (await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10")).body;
+    expect(after).toMatchObject({ categoryId: dining, categorySource: "user" });
+  });
+
+  it("refuses unknown transactions and categories", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const [row] = (await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10")).body;
+    const missing = "00000000-0000-4000-8000-000000000000";
+    expect((await call(app, "PATCH", `/api/transactions/${missing}`, { categoryId: 1 })).status).toBe(404);
+    expect((await call(app, "PATCH", `/api/transactions/${row.id}`, { categoryId: 9999 })).status).toBe(400);
+    expect((await call(app, "PATCH", `/api/transactions/${row.id}`, { categoryId: 1, note: "x" })).status).toBe(400);
+  });
+
+  it("totals spending by month and category", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const names = await categoryNames(app);
+    const monthly = await call<MonthlyTotal[]>(app, "GET", "/api/analytics/monthly?from=2026-10&to=2026-11");
+    const named = monthly.body.map((m) => [m.month, names.get(m.categoryId!), m.amountMinor]);
+    expect(named).toEqual(
+      expect.arrayContaining([
+        ["2026-10", "Transport", 2400],
+        ["2026-10", "Payments and credits", -30000],
+        ["2026-11", "Groceries", 4560],
+        ["2026-11", "Other", 121575],
+      ]),
+    );
+
+    const transport = [...names].find(([, name]) => name === "Transport")![0];
+    const trend = await call<MonthlyTotal[]>(app, "GET", `/api/analytics/trends?category=${transport}&from=2026-01&to=2026-12`);
+    expect(trend.body).toEqual([{ month: "2026-10", categoryId: transport, amountMinor: 2400 }]);
+  });
+
+  it("rejects malformed months", async () => {
+    expect((await call(app, "GET", "/api/transactions?month=2026-13")).status).toBe(400);
+    expect((await call(app, "GET", "/api/analytics/monthly?from=2026-10")).status).toBe(400);
+  });
+
+  it("deletes the account and everything in it", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    expect((await call(app, "DELETE", "/api/account")).status).toBe(204);
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body).toEqual([]);
+  });
+});

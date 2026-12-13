@@ -40,16 +40,21 @@ Neon. No sign-in while single-user.
 - `apps/web/src/pdf/`: opening PDFs and reading the text layer (pdf.js)
 - `apps/web/src/ocr/`: OCR of page areas for statements with no text layer (Tesseract)
 - `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`), totals check, cleaning
-- `apps/web/src/ui/`: redacted page preview, rows table
+- `apps/web/src/ui/`: add-a-statement flow (preview, send), spending view
 - `apps/web/test/`: Vitest tests and the synthetic statement builders
+- `apps/api/src/`: Hono API (`app.ts`), categorisation rules, Drizzle schema and seed (`db/`)
+- `apps/api/drizzle/`: generated SQL migrations. Change `db/schema.ts`, then `pnpm --filter api db:generate`
+- `packages/shared/`: the upload schema (zod) and API types, used by both sides
 
 ## Commands
 
 Run from the repo root (Node 22, pnpm via `corepack enable pnpm`):
 
 - `pnpm install`
-- `pnpm dev`: app at http://localhost:5173
-- `pnpm test`
+- `pnpm db:up`: Postgres in Docker on localhost:54329 (Docker must be running)
+- `pnpm db:migrate`: apply migrations and seed categories and built-in rules
+- `pnpm dev`: app at http://localhost:5173 and API at http://localhost:8787
+- `pnpm test`: API tests use PGlite, so they don't need Docker
 - `pnpm typecheck`
 - `pnpm build`
 - `pnpm --filter web fixture`: writes synthetic statements (`example-bank.pdf`, `hsbc-sg.pdf`)

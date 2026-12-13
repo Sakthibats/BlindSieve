@@ -11,6 +11,7 @@
     "fixture": "tsx scripts/make-fixture.ts"
   },
   "dependencies": {
+    "@blindsieve/shared": "workspace:*",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "pdfjs-dist": "^6.5.438",

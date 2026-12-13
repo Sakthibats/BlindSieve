@@ -140,11 +140,12 @@ details. Tests run the real pdf.js and, for OCR profiles, real Tesseract in Node
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| GET | `/api/categories` | Category ids and names. |
 | POST | `/api/statements` | Upload rows for one statement. Idempotent. |
 | GET | `/api/transactions?month=YYYY-MM` | List transactions. |
 | PATCH | `/api/transactions/:id` | Change category (marks it as user-set). |
 | GET | `/api/analytics/monthly?from=&to=` | Totals by category per month. |
-| GET | `/api/analytics/trends?category=` | One category across months. |
+| GET | `/api/analytics/trends?category=&from=&to=` | One category across months. |
 | DELETE | `/api/account` | Delete the user and all their data. |
 
 The row schema lives in one zod package shared by the app and the API. Both sides reject any
@@ -156,7 +157,7 @@ field it does not define, so a client bug can't quietly send extra data.
 users         id, auth_subject, created_at
 statements    id, user_id, issuer, card_label, period_start, period_end, uploaded_at
               unique (user_id, issuer, card_label, period_end)
-transactions  id, user_id, statement_id, posted_on, description, amount_minor, currency,
+transactions  id, user_id, statement_id, transaction_date, description, amount_minor, currency,
               category_id, category_source ('rule' | 'user'), fingerprint
               unique (user_id, fingerprint)
 categories    id, name
@@ -200,8 +201,8 @@ anonymous.
 | Frontend | TypeScript, Vite, React, `pdfjs-dist`, `tesseract.js`. Self-hosted IBM Plex Sans. |
 | Frontend hosting | Cloudflare Pages, with CSP in `_headers` |
 | API routing | Cloudflare Worker on `/api/*` forwarding to Cloud Run |
-| Backend | Node and TypeScript (Hono or Fastify) in one container on Cloud Run |
-| Shared schema | zod, in `packages/shared` (added with the API) |
+| Backend | Node and TypeScript (Hono) in one container on Cloud Run |
+| Shared schema | zod, in `packages/shared`, used by the app and the API |
 | Database | Postgres on Neon (free plan), same region as Cloud Run. Local dev: Postgres in Docker |
 | Database access | Drizzle ORM, `drizzle-kit` migrations |
 | Access | No sign-in while single-user. Once hosted, Cloudflare Access gates the app and `/api` |
@@ -225,8 +226,8 @@ anonymous.
   app and `/api` still sit behind Cloudflare Access, so only the owner's account reaches them.
   Revisit (for example Firebase Auth or passkeys) before a second user.
 
-Repo layout: pnpm workspace with `apps/web` now, and `apps/api`, `apps/edge` (the Worker) and
-`packages/shared` as they are built.
+Repo layout: pnpm workspace with `apps/web`, `apps/api` and `packages/shared`; `apps/edge` (the
+Worker) comes with hosting.
 
 ## 8. Build order
 
@@ -234,8 +235,10 @@ Everything runs locally before any hosting is set up.
 
 1. **Browser only (done).** Parse (text layer or OCR), totals check, preview, review table.
    Nothing is sent.
-2. **Local API and Postgres.** API in Node, Postgres in Docker Compose, Vite proxies `/api`.
-   Upload, dedupe, categorise, monthly charts.
+2. **Local API and Postgres (done).** Hono API, Postgres in Docker Compose, Vite proxies `/api`.
+   Upload, dedupe, rule-based categories with user overrides, monthly totals by category. API
+   tests run on PGlite (Postgres in WebAssembly), so they need no Docker. Charts come with the
+   UI redesign.
 3. **Production image locally.** Run the API's Docker image against local Postgres.
 4. **Hosting.** Cloudflare Pages and Worker, Cloud Run, the database, CI. Only these need the
    cloud to test: the Neon connection from Cloud Run, IAM, deploys, Worker to Cloud Run

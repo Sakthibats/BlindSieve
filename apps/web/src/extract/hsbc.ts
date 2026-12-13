@@ -1,5 +1,5 @@
 import { AMOUNT, isoDate, MONTHS, parseAmountMinor } from "./parse";
-import type { BankProfile, Line, ParsedLine, Totals } from "./types";
+import type { BankProfile, Line, ParsedLine, Period, Totals } from "./types";
 
 // HSBC Singapore credit card statements. They have no text layer (every letter is drawn as an
 // image), so text comes from OCR of three areas of page 1. The areas leave out the cardholder's
@@ -35,11 +35,14 @@ function totalOn(lines: Line[], label: RegExp): number | null {
   return null;
 }
 
-/** The statement's last day, which gives the year for row dates. */
-export function findPeriodEnd(lines: Line[]): string | null {
+/** The statement period. Its last day gives the year for row dates. */
+export function findPeriod(lines: Line[]): Period | null {
   for (const line of lines) {
     const match = PERIOD.exec(line.text);
-    if (match) return isoDate(match[4], match[5].replace(/^0/, "O"), match[6]);
+    if (!match) continue;
+    const start = isoDate(match[1], match[2].replace(/^0/, "O"), match[3]);
+    const end = isoDate(match[4], match[5].replace(/^0/, "O"), match[6]);
+    return start && end ? { start, end } : null;
   }
   return null;
 }
@@ -95,12 +98,12 @@ export const hsbcSingapore: BankProfile = {
     ],
   },
   read(lines) {
-    const periodEnd = findPeriodEnd(lines);
-    if (!periodEnd) return { rows: [], totals: null };
+    const period = findPeriod(lines);
+    if (!period) return { rows: [], totals: null, period: null };
     const rows = lines.flatMap((line) => {
-      const parsed = parseHsbcLine(line.text, periodEnd);
+      const parsed = parseHsbcLine(line.text, period.end);
       return parsed ? [{ line, parsed }] : [];
     });
-    return { rows, totals: findTotals(lines) };
+    return { rows, totals: findTotals(lines), period };
   },
 };

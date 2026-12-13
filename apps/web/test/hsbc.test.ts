@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkTotals, extractRows } from "../src/extract/extract";
-import { dateWithin, findPeriodEnd, findTotals, hsbcSingapore, parseHsbcLine } from "../src/extract/hsbc";
+import { dateWithin, findPeriod, findTotals, hsbcSingapore, parseHsbcLine } from "../src/extract/hsbc";
 import type { Line, Row } from "../src/extract/types";
 
 // Made-up lines in the form OCR returns them, including its usual mistakes.
@@ -56,8 +56,11 @@ describe("dates without a year", () => {
     expect(dateWithin("03", "Jan", "2027-01-06")).toBe("2027-01-03");
   });
 
-  it("finds the period end, including OCR's 0ct", () => {
-    expect(findPeriodEnd([line("From 08 SEP 2026 to 07 0CT 2026 |")])).toBe("2026-10-07");
+  it("finds the period, including OCR's 0ct", () => {
+    expect(findPeriod([line("From 08 SEP 2026 to 07 0CT 2026 |")])).toEqual({
+      start: "2026-09-08",
+      end: "2026-10-07",
+    });
   });
 });
 

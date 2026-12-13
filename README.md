@@ -10,21 +10,27 @@ number and statement password never leave your device, and BlindSieve does not s
 
 ## Status
 
-Step 1 of 4: the browser part works locally. It reads HSBC Singapore credit card statements
-(with on-device OCR, since they have no text layer), checks the rows against the statement's
-own totals, shows a covered preview with only the transaction rows visible, and lists the exact
-data that would be sent. Nothing is sent yet. See [docs/design.md](docs/design.md) for the
-design and build order.
+Steps 1 and 2 of 4 work locally:
+
+- The browser reads HSBC Singapore credit card statements, using on-device OCR because they have
+  no text layer. It checks the rows against the statement's own totals, shows a covered preview
+  with only the transaction rows visible, and lists the exact data before you send it.
+- The API stores the rows in Postgres without duplicates, sorts them into categories you can
+  correct, and shows spending by category for each month.
+
+Hosting is not set up yet. See [docs/design.md](docs/design.md) for the design and build order.
 
 ## Run it locally
 
-Needs Node 22 or later.
+Needs Node 22 or later and Docker.
 
 ```sh
 corepack enable pnpm
 pnpm install
-pnpm dev                      # http://localhost:5173
-pnpm --filter web fixture     # makes a synthetic statement to try
+pnpm db:up                    # Postgres in Docker
+pnpm db:migrate               # tables, categories and built-in rules
+pnpm dev                      # app http://localhost:5173, API http://localhost:8787
+pnpm --filter web fixture     # makes synthetic statements to try
 pnpm test
 ```
 

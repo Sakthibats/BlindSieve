@@ -28,6 +28,6 @@ export const exampleBank: BankProfile = {
       const parsed = parseExampleBankLine(line.text);
       return parsed ? [{ line, parsed }] : [];
     });
-    return { rows, totals: null };
+    return { rows, totals: null, period: null };
   },
 };

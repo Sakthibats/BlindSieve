@@ -60,8 +60,16 @@ export interface Totals {
   totalDueMinor: number;
 }
 
+/** The statement's first and last day, YYYY-MM-DD. */
+export interface Period {
+  start: string;
+  end: string;
+}
+
 export interface ProfileResult {
   rows: { line: Line; parsed: ParsedLine }[];
+  /** Null when the statement doesn't print its period. */
+  period: Period | null;
   /** Null when the statement's totals could not be found. */
   totals: Totals | null;
 }
@@ -92,4 +100,6 @@ export interface Extraction {
   kept: Region[];
   /** Rows checked against the statement's totals. Null when no totals were found. */
   checks: Check[] | null;
+  /** The statement period, or the first and last row dates when it isn't printed. */
+  period: Period | null;
 }

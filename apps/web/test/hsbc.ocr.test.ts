@@ -34,6 +34,10 @@ describe("HSBC Singapore statement, read by OCR", async () => {
     }
   });
 
+  it("reads the statement period", () => {
+    expect(extraction.period).toEqual({ start: "2026-10-08", end: "2026-11-07" });
+  });
+
   it("uncovers only the row areas in the preview", () => {
     expect(extraction.kept).toHaveLength(HSBC_EXPECTED_ROWS.length);
   });

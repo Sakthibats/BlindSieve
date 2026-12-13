@@ -67,9 +67,11 @@ export function extractRows(lines: Line[], profile: BankProfile): Extraction {
     amountMinor: parsed.amountMinor,
     currency: profile.currency,
   }));
+  const dates = rows.map((row) => row.date).sort();
   return {
     rows,
     kept: result.rows.map(({ line }) => line.region),
     checks: result.totals ? checkTotals(rows, result.totals) : null,
+    period: result.period ?? (dates.length ? { start: dates[0], end: dates.at(-1)! } : null),
   };
 }

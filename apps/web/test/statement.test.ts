@@ -11,6 +11,10 @@ describe("Example Bank statement", async () => {
   const noOcr = () => Promise.reject(new Error("Example Bank has a text layer"));
   const extraction = await readStatement(doc, exampleBank, noOcr);
 
+  it("uses the first and last row dates when no period is printed", () => {
+    expect(extraction.period).toEqual({ start: "2026-11-02", end: "2026-11-14" });
+  });
+
   it("finds every transaction row, across pages", () => {
     expect(extraction.rows).toEqual(EXPECTED_ROWS);
   });
