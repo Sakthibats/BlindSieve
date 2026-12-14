@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkTotals, extractRows } from "../src/extract/extract";
-import { dateWithin, findPeriod, findTotals, hsbcSingapore, parseHsbcLine } from "../src/extract/hsbc";
+import { findPeriod, findTotals, hsbcSingapore, parseHsbcLine } from "../src/extract/hsbc";
+import { dateWithin } from "../src/extract/parse";
 import type { Line, Row } from "../src/extract/types";
 
 // Made-up lines in the form OCR returns them, including its usual mistakes.

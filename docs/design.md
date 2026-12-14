@@ -127,11 +127,12 @@ We can't make the user trust us, but we can make the claim easy to check:
 | --- | --- |
 | `src/pdf/openPdf.ts` | Opens the PDF with pdf.js, asks for a password if needed. Browser only. |
 | `src/readStatement.ts` | Reads text by the profile's source, then extracts and checks rows. |
-| `src/pdf/readTextItems.ts` | Text and positions from the text layer. Runs in the browser and in Node tests. |
+| `src/pdf/readTextItems.ts` | Text and positions from the text layer, skipping text that runs off the page. Runs in the browser and in Node tests. |
 | `src/ocr/readOcrLines.ts` | Renders pages and OCRs the profile's areas into lines with positions. |
 | `src/ocr/browserOcr.ts` | Tesseract in the browser, loaded from `/ocr/` (copied by `scripts/copy-ocr-assets.mjs`). |
 | `src/extract/extract.ts` | Groups text-layer items into lines, keeps the profile's rows, checks totals. |
 | `src/extract/hsbc.ts` | HSBC Singapore: OCR areas, row pattern tolerant of OCR slips, period, totals. |
+| `src/extract/citi.ts` | Citibank Singapore: text layer, rows with credits in brackets, year from the statement date, six-figure summary as totals. |
 | `src/extract/exampleBank.ts` | The made-up text-layer bank used in tests. |
 | `src/extract/sanitise.ts` | Cleans each kept description. |
 | `src/ui/PagePreview.tsx` | Draws the covered page. The visible canvas only ever holds the row areas. |

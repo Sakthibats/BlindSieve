@@ -2,6 +2,7 @@ import type { Upload, UploadResult } from "@blindsieve/shared";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { citiSingapore } from "../extract/citi";
 import { exampleBank } from "../extract/exampleBank";
 import { hsbcSingapore } from "../extract/hsbc";
 import type { BankProfile, Check, Extraction } from "../extract/types";
@@ -13,7 +14,7 @@ import { CheckIcon, CloseIcon, FileIcon, LockIcon, Sieve } from "./art";
 import { PagePreview } from "./PagePreview";
 import { formatMinor, RowsTable } from "./RowsTable";
 
-const PROFILES: BankProfile[] = [hsbcSingapore, exampleBank];
+const PROFILES: BankProfile[] = [hsbcSingapore, citiSingapore, exampleBank];
 
 type State =
   | { kind: "empty" }

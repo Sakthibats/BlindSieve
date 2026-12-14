@@ -17,3 +17,11 @@ export function isoDate(day: string | number, month: string, year: string | numb
   if (date.getUTCDate() !== Number(day)) return null; // e.g. 31 Feb
   return date.toISOString().slice(0, 10);
 }
+
+/** "12 Nov" to a full date: the latest such date on or before `end` (YYYY-MM-DD). */
+export function dateWithin(day: string, month: string, end: string): string | null {
+  const endYear = Number(end.slice(0, 4));
+  const sameYear = isoDate(day, month, endYear);
+  if (sameYear && sameYear <= end) return sameYear;
+  return isoDate(day, month, endYear - 1);
+}

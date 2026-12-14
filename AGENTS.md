@@ -34,7 +34,7 @@ Build order and details are in [docs/design.md](docs/design.md) (section 8).
 
 1. Done: browser only. Parse the text layer or OCR page areas, check rows against the
    statement's totals, show a covered preview and the exact payload. Banks: HSBC Singapore
-   (image-only, so OCR) and a synthetic Example Bank (text layer).
+   (image-only, so OCR), Citibank Singapore (text layer) and a synthetic Example Bank (text layer).
 2. Done: local API and Postgres. Upload without duplicates, rule-based categories with user
    overrides, monthly totals by category. Then a UI redesign: the app opens on a dashboard
    (summary of the selected month, privacy card, stacked monthly chart, breakdown,
@@ -45,7 +45,7 @@ Build order and details are in [docs/design.md](docs/design.md) (section 8).
 3. Next: run the API's production Docker image against local Postgres.
 4. Then: hosting (Cloudflare Pages and Worker, Cloud Run, Neon, Cloudflare Access, CI).
 
-Known gaps: only one-page HSBC statements have been tried; OCR slips in descriptions can land a
+Known gaps: only one-page HSBC statements and one single-card Citibank statement have been tried; OCR slips in descriptions can land a
 row in the wrong category (a misread "GRAB *FOOD" goes to Transport); one currency (SGD).
 
 ## Directions taken
@@ -77,7 +77,7 @@ row in the wrong category (a misread "GRAB *FOOD" goes to Transport); one curren
 
 - `apps/web/src/pdf/`: opening PDFs and reading the text layer (pdf.js)
 - `apps/web/src/ocr/`: OCR of page areas for statements with no text layer (Tesseract)
-- `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`), totals check, cleaning
+- `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`, `citi.ts`), totals check, cleaning
 - `apps/web/src/ui/`: dashboard (`Dashboard.tsx`, `SpendingChart.tsx`), the add-a-statement
   dialog (`AddStatement.tsx`, `PagePreview.tsx`), the account dialog (`Account.tsx`) with its
   statements list (`Statements.tsx`), icons and mascot (`art.tsx`)
@@ -97,5 +97,5 @@ Run from the repo root (Node 22, pnpm via `corepack enable pnpm`):
 - `pnpm test`: API tests use PGlite, so they don't need Docker
 - `pnpm typecheck`
 - `pnpm build`
-- `pnpm --filter web fixture`: writes synthetic statements (`example-bank.pdf`, `hsbc-sg.pdf`)
+- `pnpm --filter web fixture`: writes synthetic statements (`example-bank.pdf`, `hsbc-sg.pdf`, `citi-sg.pdf`)
   to `apps/web/test/fixtures/` to try in the app

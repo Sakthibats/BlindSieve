@@ -1,4 +1,4 @@
-import { AMOUNT, isoDate, MONTHS, parseAmountMinor } from "./parse";
+import { AMOUNT, dateWithin, isoDate, MONTHS, parseAmountMinor } from "./parse";
 import type { BankProfile, Line, ParsedLine, Period, Totals } from "./types";
 
 // HSBC Singapore credit card statements. They have no text layer (every letter is drawn as an
@@ -47,20 +47,11 @@ export function findPeriod(lines: Line[]): Period | null {
   return null;
 }
 
-/** "12 Nov" to a full date: the latest such date on or before the period end. */
-export function dateWithin(day: string, rawMonth: string, periodEnd: string): string | null {
-  const month = rawMonth.replace(/^0/, "O");
-  const endYear = Number(periodEnd.slice(0, 4));
-  const sameYear = isoDate(day, month, endYear);
-  if (sameYear && sameYear <= periodEnd) return sameYear;
-  return isoDate(day, month, endYear - 1);
-}
-
 export function parseHsbcLine(text: string, periodEnd: string): ParsedLine | null {
   const match = ROW.exec(text);
   if (!match) return null;
   const [, , , usedDay, usedMonth, rawDescription, amount, credit] = match;
-  const date = dateWithin(usedDay, usedMonth, periodEnd);
+  const date = dateWithin(usedDay, usedMonth.replace(/^0/, "O"), periodEnd);
   if (!date) return null;
   // OCR sometimes reads specks in front of the description as punctuation.
   const description = rawDescription.replace(/^[^A-Za-z0-9]+/, "");

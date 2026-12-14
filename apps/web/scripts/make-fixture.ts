@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSyntheticCiti } from "../test/syntheticCiti";
 import { buildSyntheticHsbc } from "../test/syntheticHsbc";
 import { buildSyntheticStatement } from "../test/syntheticStatement";
 
@@ -11,6 +12,7 @@ mkdirSync(dir, { recursive: true });
 for (const [name, build] of [
   ["example-bank.pdf", buildSyntheticStatement],
   ["hsbc-sg.pdf", buildSyntheticHsbc],
+  ["citi-sg.pdf", buildSyntheticCiti],
 ] as const) {
   writeFileSync(resolve(dir, name), await build());
   console.log(`Wrote ${resolve(dir, name)}`);
