@@ -2,11 +2,13 @@ import {
   UploadSchema,
   type Category,
   type MonthlyTotal,
+  type StatementSummary,
   type Transaction,
+  type Upload,
   type UploadResult,
 } from "@blindsieve/shared";
 import { createHash } from "node:crypto";
-import { and, asc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { categorise, orderRules } from "./categorise";
@@ -30,10 +32,14 @@ function firstDayAfter(month: string): string {
   return m === 12 ? `${year + 1}-01-01` : `${year}-${String(m + 1).padStart(2, "0")}-01`;
 }
 
-/** The same row in the same statement always hashes the same, so re-uploads add nothing. */
-function fingerprint(issuer: string, cardLabel: string, row: z.infer<typeof UploadSchema>["rows"][number], occurrence: number) {
+/**
+ * The same statement always hashes the same, whatever card name it is given, so it can't be
+ * uploaded twice. To upload it again, the user deletes it first.
+ */
+function fingerprint(upload: Upload) {
+  const rows = upload.rows.map((r) => [r.date, r.description, r.amountMinor, r.currency].join("|")).sort();
   return createHash("sha256")
-    .update([issuer, cardLabel, row.date, row.description, row.amountMinor, row.currency, occurrence].join("|"))
+    .update([upload.issuer, upload.periodStart, upload.periodEnd, ...rows].join("\n"))
     .digest("hex");
 }
 
@@ -44,6 +50,16 @@ function invalid(c: Context, error: z.ZodError) {
     400,
   );
 }
+
+const transactionColumns = {
+  id: transactions.id,
+  date: transactions.date,
+  description: transactions.description,
+  amountMinor: transactions.amountMinor,
+  currency: transactions.currency,
+  categoryId: transactions.categoryId,
+  categorySource: transactions.categorySource,
+};
 
 export function createApp(db: Db) {
   const app = new Hono().basePath("/api");
@@ -65,6 +81,7 @@ export function createApp(db: Db) {
     const userId = await owner();
 
     const result = await db.transaction(async (tx) => {
+      // Either unique constraint (same card and period, or same fingerprint) means it's saved.
       const [statement] = await tx
         .insert(statements)
         .values({
@@ -73,12 +90,11 @@ export function createApp(db: Db) {
           cardLabel: upload.cardLabel,
           periodStart: upload.periodStart,
           periodEnd: upload.periodEnd,
+          fingerprint: fingerprint(upload),
         })
-        .onConflictDoUpdate({
-          target: [statements.userId, statements.issuer, statements.cardLabel, statements.periodEnd],
-          set: { uploadedAt: sql`now()` },
-        })
+        .onConflictDoNothing()
         .returning({ id: statements.id });
+      if (!statement) return null;
 
       const ordered = orderRules(
         await tx
@@ -87,12 +103,8 @@ export function createApp(db: Db) {
           .where(or(isNull(rules.userId), eq(rules.userId, userId))),
       );
       const fallbacks = await fallbackCategories(tx as unknown as Db);
-      const seen = new Map<string, number>();
-      const values = upload.rows.map((row) => {
-        const key = [row.date, row.description, row.amountMinor, row.currency].join("|");
-        const occurrence = seen.get(key) ?? 0;
-        seen.set(key, occurrence + 1);
-        return {
+      await tx.insert(transactions).values(
+        upload.rows.map((row) => ({
           userId,
           statementId: statement.id,
           date: row.date,
@@ -101,23 +113,65 @@ export function createApp(db: Db) {
           currency: row.currency,
           categoryId: categorise(row.description, row.amountMinor, ordered, fallbacks),
           categorySource: "rule" as const,
-          fingerprint: fingerprint(upload.issuer, upload.cardLabel, row, occurrence),
-        };
-      });
-      const inserted = await tx
-        .insert(transactions)
-        .values(values)
-        .onConflictDoNothing({ target: [transactions.userId, transactions.fingerprint] })
-        .returning({ id: transactions.id });
+        })),
+      );
 
-      const body: UploadResult = {
-        statementId: statement.id,
-        inserted: inserted.length,
-        duplicates: values.length - inserted.length,
-      };
+      const body: UploadResult = { statementId: statement.id, inserted: upload.rows.length };
       return body;
     });
+    if (!result) return c.json({ error: "already uploaded" }, 409);
     return c.json(result, 201);
+  });
+
+  app.get("/statements", async (c) => {
+    const userId = await owner();
+    const rows = await db
+      .select({
+        id: statements.id,
+        issuer: statements.issuer,
+        cardLabel: statements.cardLabel,
+        periodStart: statements.periodStart,
+        periodEnd: statements.periodEnd,
+        uploadedAt: statements.uploadedAt,
+        transactionCount: count(transactions.id),
+        totalMinor: sql<string>`coalesce(sum(${transactions.amountMinor}), 0)`,
+        userCategorised: sql<number>`(count(*) filter (where ${transactions.categorySource} = 'user'))::int`,
+      })
+      .from(statements)
+      .leftJoin(transactions, eq(transactions.statementId, statements.id))
+      .where(eq(statements.userId, userId))
+      .groupBy(statements.id)
+      .orderBy(desc(statements.periodEnd), asc(statements.cardLabel));
+    return c.json(
+      rows.map((r): StatementSummary => ({
+        ...r,
+        uploadedAt: r.uploadedAt.toISOString(),
+        totalMinor: Number(r.totalMinor),
+      })),
+    );
+  });
+
+  app.get("/statements/:id/transactions", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return invalid(c, id.error);
+    const rows: Transaction[] = await db
+      .select(transactionColumns)
+      .from(transactions)
+      .where(and(eq(transactions.statementId, id.data), eq(transactions.userId, await owner())))
+      .orderBy(asc(transactions.date), asc(transactions.description));
+    return c.json(rows);
+  });
+
+  // Its transactions go with it (on delete cascade), including any category the user chose.
+  app.delete("/statements/:id", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return invalid(c, id.error);
+    const deleted = await db
+      .delete(statements)
+      .where(and(eq(statements.id, id.data), eq(statements.userId, await owner())))
+      .returning({ id: statements.id });
+    if (deleted.length === 0) return c.json({ error: "not found" }, 404);
+    return c.body(null, 204);
   });
 
   app.get("/transactions", async (c) => {
@@ -125,15 +179,7 @@ export function createApp(db: Db) {
     if (!month.success) return invalid(c, month.error);
     const userId = await owner();
     const rows: Transaction[] = await db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        description: transactions.description,
-        amountMinor: transactions.amountMinor,
-        currency: transactions.currency,
-        categoryId: transactions.categoryId,
-        categorySource: transactions.categorySource,
-      })
+      .select(transactionColumns)
       .from(transactions)
       .where(
         and(

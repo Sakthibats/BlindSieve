@@ -17,6 +17,8 @@ Steps 1 and 2 of 4 work locally:
   with only the transaction rows visible, and lists the exact data before you send it.
 - The API stores the rows in Postgres without duplicates, sorts them into categories you can
   correct, and shows spending by category for each month.
+- Your account (the "Me" chip) shows what is saved and lists your statements, so you can review
+  the rows kept from each one or delete it with its transactions.
 
 Hosting is not set up yet. See [docs/design.md](docs/design.md) for the design and build order.
 

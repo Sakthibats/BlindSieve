@@ -1,7 +1,7 @@
 import type { Upload, UploadResult } from "@blindsieve/shared";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useState, type FormEvent } from "react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { exampleBank } from "../extract/exampleBank";
 import { hsbcSingapore } from "../extract/hsbc";
 import type { BankProfile, Check, Extraction } from "../extract/types";
@@ -334,10 +334,13 @@ function SendPanel({ extraction, profile, onSent }: Omit<ResultProps, "doc">) {
     setSending({ kind: "sending" });
     try {
       onSent(await api.sendStatement(upload));
-    } catch {
+    } catch (error) {
       setSending({
         kind: "failed",
-        message: "Couldn't reach the BlindSieve server, so nothing was saved. Try again.",
+        message:
+          error instanceof ApiError && error.status === 409
+            ? "This statement is already saved. To add it again, delete it first: select Me at the top, then Statements."
+            : "Couldn't reach the BlindSieve server, so nothing was saved. Try again.",
       });
     }
   }
@@ -396,16 +399,9 @@ function Sent({ result, onClose }: { result: UploadResult; onClose: () => void }
         <CheckIcon size={40} />
       </span>
       <p className="drop-title">
-        {result.inserted === 0
-          ? "These were already saved"
-          : `Saved ${result.inserted} ${result.inserted === 1 ? "transaction" : "transactions"}`}
+        Saved {result.inserted} {result.inserted === 1 ? "transaction" : "transactions"}
       </p>
-      <p className="note">
-        {result.duplicates > 0
-          ? `${result.duplicates} came from an earlier upload, so they weren't added twice. `
-          : ""}
-        Your statement itself never left this device.
-      </p>
+      <p className="note">Your statement itself never left this device.</p>
       <button type="button" className="pill-button" onClick={onClose}>
         See your spending
       </button>

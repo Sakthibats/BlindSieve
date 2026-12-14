@@ -1,4 +1,11 @@
-import type { Category, MonthlyTotal, Transaction, Upload, UploadResult } from "@blindsieve/shared";
+import type {
+  Category,
+  MonthlyTotal,
+  StatementSummary,
+  Transaction,
+  Upload,
+  UploadResult,
+} from "@blindsieve/shared";
 
 // Calls the BlindSieve API on the same origin. In development Vite forwards /api to the local
 // API server (vite.config.ts).
@@ -21,6 +28,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   sendStatement: (upload: Upload) => request<UploadResult>("POST", "/statements", upload),
+  statements: () => request<StatementSummary[]>("GET", "/statements"),
+  statementRows: (id: string) => request<Transaction[]>("GET", `/statements/${id}/transactions`),
+  deleteStatement: (id: string) => request<void>("DELETE", `/statements/${id}`),
   categories: () => request<Category[]>("GET", "/categories"),
   transactions: (month: string) => request<Transaction[]>("GET", `/transactions?month=${month}`),
   setCategory: (id: string, categoryId: number) =>

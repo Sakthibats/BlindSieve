@@ -136,9 +136,17 @@ select {
   align-items: center;
   gap: 0.625rem;
   padding: 0.3rem 0.875rem 0.3rem 0.3rem;
+  border: 0;
   border-radius: 999px;
   background: var(--card);
   box-shadow: var(--shadow);
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms;
+}
+
+.account:hover {
+  background: var(--wash);
 }
 
 .account-text {
@@ -273,6 +281,19 @@ select {
 .text-button:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.text-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pill-button.danger {
+  background: var(--bad);
+}
+
+.pill-button.danger:hover:not(:disabled) {
+  background: #8f1c13;
 }
 
 .field {
@@ -1079,7 +1100,109 @@ select {
 }
 
 .sheet-head .icon-button {
+  flex: none;
   background: var(--wash);
+}
+
+.sheet-head .note {
+  margin-top: 0.375rem;
+}
+
+.statements-head .status {
+  margin-top: 0.75rem;
+}
+
+/* Account and statements */
+
+.add-dialog.narrow {
+  max-width: 40rem;
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.account-head .avatar {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+}
+
+.sheet > .segmented {
+  justify-self: start;
+}
+
+.account-stats {
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  margin: 0;
+}
+
+.account-stats > div {
+  background: var(--page);
+}
+
+.account-stats dd {
+  white-space: normal;
+}
+
+.sheet > .text-button {
+  justify-self: start;
+}
+
+.statement-actions {
+  display: flex;
+  gap: 1rem;
+}
+
+.review {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+}
+
+.statement-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statement-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.875rem 0.25rem;
+}
+
+.statement-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.statement-count {
+  display: grid;
+  text-align: right;
+}
+
+.text-button.delete {
+  color: var(--bad);
+}
+
+.confirm {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 16px;
+  background: var(--bad-wash);
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
 }
 
 .steps {
@@ -1583,6 +1706,23 @@ select {
 
   .sheet {
     padding: 1.25rem;
+  }
+
+  .account-stats > div {
+    align-items: center;
+  }
+
+  .account-stats dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .statement-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .statement-actions {
+    grid-column: 1 / -1;
   }
 
   .ledger li {

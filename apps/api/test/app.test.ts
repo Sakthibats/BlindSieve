@@ -1,5 +1,12 @@
 import { PGlite } from "@electric-sql/pglite";
-import type { Category, MonthlyTotal, Transaction, Upload, UploadResult } from "@blindsieve/shared";
+import type {
+  Category,
+  MonthlyTotal,
+  StatementSummary,
+  Transaction,
+  Upload,
+  UploadResult,
+} from "@blindsieve/shared";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -66,7 +73,7 @@ describe("API", () => {
   it("stores an upload and categorises each row", async () => {
     const result = await call<UploadResult>(app, "POST", "/api/statements", upload);
     expect(result.status).toBe(201);
-    expect(result.body).toMatchObject({ inserted: 7, duplicates: 0 });
+    expect(result.body).toMatchObject({ inserted: 7 });
 
     const names = await categoryNames(app);
     const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
@@ -79,12 +86,77 @@ describe("API", () => {
     ]);
   });
 
-  it("adds nothing when the same statement is uploaded again", async () => {
+  it.each([
+    ["the same statement", upload],
+    ["the same statement under another card name", { ...upload, cardLabel: "Renamed card" }],
+    ["the same rows in another order", { ...upload, rows: [...upload.rows].reverse() }],
+    ["another statement for the same card and period", { ...upload, rows: upload.rows.slice(1) }],
+  ])("refuses %s once it is saved", async (_, again) => {
     await call(app, "POST", "/api/statements", upload);
-    const again = await call<UploadResult>(app, "POST", "/api/statements", upload);
-    expect(again.body).toMatchObject({ inserted: 0, duplicates: 7 });
+    expect((await call(app, "POST", "/api/statements", again)).status).toBe(409);
     const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
     expect(october.body).toHaveLength(5);
+  });
+
+  it("accepts a different card with the same period", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const other = { ...upload, cardLabel: "Travel card", rows: upload.rows.slice(0, 2) };
+    expect((await call(app, "POST", "/api/statements", other)).status).toBe(201);
+  });
+
+  it("lists statements with their count and total", async () => {
+    const { body: saved } = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    const { body } = await call<StatementSummary[]>(app, "GET", "/api/statements");
+    expect(body).toEqual([
+      {
+        id: saved.statementId,
+        issuer: "hsbc-sg",
+        cardLabel: "Everyday card",
+        periodStart: "2026-10-08",
+        periodEnd: "2026-11-07",
+        uploadedAt: expect.any(String),
+        transactionCount: 7,
+        totalMinor: 850 + 2340 + 1200 + 1200 - 30000 + 121575 + 4560,
+        userCategorised: 0,
+      },
+    ]);
+  });
+
+  it("lists one statement's rows and counts categories the user changed", async () => {
+    const { body: saved } = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    const rows = await call<Transaction[]>(app, "GET", `/api/statements/${saved.statementId}/transactions`);
+    expect(rows.body).toHaveLength(7);
+
+    await call(app, "PATCH", `/api/transactions/${rows.body[0].id}`, { categoryId: 1 });
+    const { body } = await call<StatementSummary[]>(app, "GET", "/api/statements");
+    expect(body[0].userCategorised).toBe(1);
+
+    const missing = "00000000-0000-4000-8000-000000000000";
+    expect((await call<Transaction[]>(app, "GET", `/api/statements/${missing}/transactions`)).body).toEqual([]);
+  });
+
+  it("deletes a statement with its transactions, and it can then be uploaded again as new", async () => {
+    const { body: first } = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    const other = { ...upload, cardLabel: "Travel card", rows: upload.rows.slice(0, 1) };
+    await call(app, "POST", "/api/statements", other);
+
+    expect((await call(app, "DELETE", `/api/statements/${first.statementId}`)).status).toBe(204);
+    const statements = await call<StatementSummary[]>(app, "GET", "/api/statements");
+    expect(statements.body.map((s) => s.cardLabel)).toEqual(["Travel card"]);
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body.map((t) => t.description)).toEqual(["KOPI CORNER PTE LTD"]);
+    const monthly = await call<MonthlyTotal[]>(app, "GET", "/api/analytics/monthly?from=2026-10&to=2026-11");
+    expect(monthly.body.map((m) => m.amountMinor)).toEqual([850]);
+
+    const again = await call<UploadResult>(app, "POST", "/api/statements", upload);
+    expect(again.status).toBe(201);
+    expect(again.body.statementId).not.toBe(first.statementId);
+  });
+
+  it("refuses to delete a statement that doesn't exist", async () => {
+    const missing = "00000000-0000-4000-8000-000000000000";
+    expect((await call(app, "DELETE", `/api/statements/${missing}`)).status).toBe(404);
+    expect((await call(app, "DELETE", "/api/statements/not-an-id")).status).toBe(400);
   });
 
   it.each([

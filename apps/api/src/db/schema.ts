@@ -48,9 +48,14 @@ export const statements = pgTable(
     cardLabel: text("card_label").notNull(),
     periodStart: date("period_start", { mode: "string" }).notNull(),
     periodEnd: date("period_end", { mode: "string" }).notNull(),
+    /** Hash of the issuer, period and rows, so the same statement can't be uploaded twice. */
+    fingerprint: text("fingerprint").notNull(),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.userId, t.issuer, t.cardLabel, t.periodEnd)],
+  (t) => [
+    unique().on(t.userId, t.issuer, t.cardLabel, t.periodEnd),
+    unique().on(t.userId, t.fingerprint),
+  ],
 );
 
 export const transactions = pgTable(
@@ -71,11 +76,8 @@ export const transactions = pgTable(
     currency: text("currency").notNull(),
     categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
     categorySource: text("category_source", { enum: ["rule", "user"] }),
-    /** Hash of the row's contents, so uploading the same statement twice adds nothing. */
-    fingerprint: text("fingerprint").notNull(),
   },
   (t) => [
-    unique().on(t.userId, t.fingerprint),
     index().on(t.userId, t.date),
     check("category_source_values", sql`${t.categorySource} in ('rule', 'user')`),
   ],

@@ -39,7 +39,9 @@ Build order and details are in [docs/design.md](docs/design.md) (section 8).
    overrides, monthly totals by category. Then a UI redesign: the app opens on a dashboard
    (summary of the selected month, privacy card, stacked monthly chart, breakdown,
    transactions) with empty states, and statements are added in a three-step dialog (choose,
-   check, send).
+   check, send). The account chip opens an account dialog: an overview of what is saved, and
+   the statements, each to review (its saved rows) or delete with its transactions. A
+   statement is saved once; there is no replace: delete it, then upload it again as new.
 3. Next: run the API's production Docker image against local Postgres.
 4. Then: hosting (Cloudflare Pages and Worker, Cloud Run, Neon, Cloudflare Access, CI).
 
@@ -77,7 +79,8 @@ row in the wrong category (a misread "GRAB *FOOD" goes to Transport); one curren
 - `apps/web/src/ocr/`: OCR of page areas for statements with no text layer (Tesseract)
 - `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`), totals check, cleaning
 - `apps/web/src/ui/`: dashboard (`Dashboard.tsx`, `SpendingChart.tsx`), the add-a-statement
-  dialog (`AddStatement.tsx`, `PagePreview.tsx`), icons and mascot (`art.tsx`)
+  dialog (`AddStatement.tsx`, `PagePreview.tsx`), the account dialog (`Account.tsx`) with its
+  statements list (`Statements.tsx`), icons and mascot (`art.tsx`)
 - `apps/web/test/`: Vitest tests and the synthetic statement builders
 - `apps/api/src/`: Hono API (`app.ts`), categorisation rules, Drizzle schema and seed (`db/`)
 - `apps/api/drizzle/`: generated SQL migrations. Change `db/schema.ts`, then `pnpm --filter api db:generate`

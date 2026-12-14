@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { AddStatement } from "./ui/AddStatement";
+import { Account } from "./ui/Account";
 import { Logo, PlusIcon, ShieldIcon } from "./ui/art";
 import { Dashboard } from "./ui/Dashboard";
 
 export function App() {
-  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<"add" | "account" | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const refresh = () => setRefreshKey((key) => key + 1);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (adding && !dialog.open) dialog.showModal();
-    if (!adding && dialog.open) dialog.close();
-  }, [adding]);
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   return (
     <div className="app">
@@ -23,14 +25,20 @@ export function App() {
           <span>BlindSieve</span>
         </div>
         <div className="topbar-actions">
-          <button type="button" className="pill-button" onClick={() => setAdding(true)}>
+          <button type="button" className="pill-button" onClick={() => setOpen("add")}>
             <span className="long">Add a statement</span>
             <span className="short">Add</span>
             <span className="pill-icon">
               <PlusIcon size={16} />
             </span>
           </button>
-          <div className="account" title="Only you use this BlindSieve for now">
+          <button
+            type="button"
+            className="account"
+            aria-haspopup="dialog"
+            aria-label="Just me: your account and statements"
+            onClick={() => setOpen("account")}
+          >
             <span className="avatar me" aria-hidden="true">
               Me
             </span>
@@ -40,24 +48,20 @@ export function App() {
                 <ShieldIcon size={12} /> Private
               </small>
             </span>
-          </div>
+          </button>
         </div>
       </header>
 
-      <Dashboard refreshKey={refreshKey} onAdd={() => setAdding(true)} />
+      <Dashboard refreshKey={refreshKey} onAdd={() => setOpen("add")} />
 
       <dialog
         ref={dialogRef}
-        className="add-dialog"
-        aria-labelledby="add-title"
-        onClose={() => setAdding(false)}
+        className={open === "account" ? "add-dialog narrow" : "add-dialog"}
+        aria-labelledby={open === "account" ? "account-title" : "add-title"}
+        onClose={() => setOpen(null)}
       >
-        {adding && (
-          <AddStatement
-            onSent={() => setRefreshKey((key) => key + 1)}
-            onClose={() => setAdding(false)}
-          />
-        )}
+        {open === "add" && <AddStatement onSent={refresh} onClose={() => setOpen(null)} />}
+        {open === "account" && <Account onDeleted={refresh} onClose={() => setOpen(null)} />}
       </dialog>
     </div>
   );

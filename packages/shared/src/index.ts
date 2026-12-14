@@ -50,7 +50,22 @@ export type Upload = z.infer<typeof UploadSchema>;
 export interface UploadResult {
   statementId: string;
   inserted: number;
-  duplicates: number;
+}
+
+/** A saved statement. Deleting it deletes its transactions too. */
+export interface StatementSummary {
+  id: string;
+  issuer: string;
+  cardLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  /** ISO timestamp */
+  uploadedAt: string;
+  transactionCount: number;
+  /** Net of the statement's rows, in minor units. */
+  totalMinor: number;
+  /** Rows whose category the user chose by hand. */
+  userCategorised: number;
 }
 
 export interface Category {

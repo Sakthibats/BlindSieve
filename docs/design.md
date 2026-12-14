@@ -12,12 +12,15 @@ Status: draft, v0. Last updated 2026-12-14.
 - On confirmation, the backend stores the transactions for that user.
 - The backend categorises transactions; the user can correct a category.
 - The user sees spending by category per month, and trends across months.
+- The user can review the rows saved from each statement, and delete a statement, which deletes
+  its transactions too.
 
 **Non-functional**
 
 - Privacy first: the PDF, its full text, the cardholder's name, address, card number and
   statement password never leave the device.
-- Re-uploading the same statement does not create duplicates.
+- A statement is saved once. Uploading it again is refused until the user deletes it; there is
+  no replace or merge.
 - Small scale: one user at first. Even 1,000 users × 12 statements × 200 rows is about 2.4M
   rows a year, which one Postgres database handles easily. No queues, caches or sharding needed.
 
@@ -141,7 +144,10 @@ details. Tests run the real pdf.js and, for OCR profiles, real Tesseract in Node
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/categories` | Category ids and names. |
-| POST | `/api/statements` | Upload rows for one statement. Idempotent. |
+| POST | `/api/statements` | Upload rows for one statement. 409 if it is already saved. |
+| GET | `/api/statements` | Saved statements, with each one's transaction count, net total and number of user-set categories. |
+| GET | `/api/statements/:id/transactions` | The rows saved from one statement, to review it. |
+| DELETE | `/api/statements/:id` | Delete a statement and its transactions. |
 | GET | `/api/transactions?month=YYYY-MM` | List transactions. |
 | PATCH | `/api/transactions/:id` | Change category (marks it as user-set). |
 | GET | `/api/analytics/monthly?from=&to=` | Totals by category per month. |
@@ -155,19 +161,22 @@ field it does not define, so a client bug can't quietly send extra data.
 
 ```
 users         id, auth_subject, created_at
-statements    id, user_id, issuer, card_label, period_start, period_end, uploaded_at
+statements    id, user_id, issuer, card_label, period_start, period_end, fingerprint, uploaded_at
               unique (user_id, issuer, card_label, period_end)
-transactions  id, user_id, statement_id, transaction_date, description, amount_minor, currency,
-              category_id, category_source ('rule' | 'user'), fingerprint
               unique (user_id, fingerprint)
+transactions  id, user_id, statement_id (on delete cascade), transaction_date, description,
+              amount_minor, currency, category_id, category_source ('rule' | 'user')
 categories    id, name
 rules         id, user_id (null = global), pattern, category_id, priority
 ```
 
 - `card_label` is a name the user chooses ("Travel card"), never the card number.
 - Amounts are integers in minor units (cents); refunds and payments are negative.
-- `fingerprint` = hash of (date, description, amount, currency, position within that day).
-  The position keeps two identical coffees on one day as two rows.
+- `fingerprint` = hash of the issuer, the period and the statement's rows (sorted), computed by
+  the server from the upload. The card name isn't part of it, so renaming the card doesn't let
+  the same statement in twice.
+- A statement is saved once. There is no replace or merge: to upload it again, the user deletes
+  it (its transactions and their user-set categories go with it), and the next upload is new.
 
 ### Categorisation
 
@@ -190,7 +199,10 @@ anonymous.
 - Never log request or response bodies. Cloud Run logs every request URL, so never put
   descriptions or amounts in URLs or query strings.
 - Encrypt data at rest (Neon does this by default) and connect over TLS only.
-- `DELETE /api/account` removes everything for that user.
+- `DELETE /api/statements/:id` removes a statement and every transaction from it, so nothing
+  in the app refers to it afterwards. `DELETE /api/account` removes everything for that user.
+- Deleted rows stay in the database's history until it expires (Neon's restore window, and
+  Postgres until vacuum). Keep that window short when hosting.
 - Real statements are never committed to the repo (`*.pdf` is gitignored). Test statements are
   generated from code.
 
@@ -236,7 +248,8 @@ Everything runs locally before any hosting is set up.
 1. **Browser only (done).** Parse (text layer or OCR), totals check, preview, review table.
    Nothing is sent.
 2. **Local API and Postgres (done).** Hono API, Postgres in Docker Compose, Vite proxies `/api`.
-   Upload, dedupe, rule-based categories with user overrides, monthly totals by category. API
+   Upload, dedupe, rule-based categories with user overrides, monthly totals by category,
+   an account dialog (overview of what is saved; review or delete each statement). API
    tests run on PGlite (Postgres in WebAssembly), so they need no Docker. The app opens on
    a dashboard (monthly chart by category, breakdown, transactions) and adds statements in a
    dialog.
