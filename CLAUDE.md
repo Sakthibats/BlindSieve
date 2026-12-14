@@ -40,7 +40,7 @@ Neon. No sign-in while single-user.
 - `apps/web/src/pdf/`: opening PDFs and reading the text layer (pdf.js)
 - `apps/web/src/ocr/`: OCR of page areas for statements with no text layer (Tesseract)
 - `apps/web/src/extract/`: line grouping, bank profiles (`hsbc.ts`), totals check, cleaning
-- `apps/web/src/ui/`: add-a-statement flow (preview, send), spending view
+- `apps/web/src/ui/`: dashboard (chart, breakdown, transactions) and the add-a-statement dialog
 - `apps/web/test/`: Vitest tests and the synthetic statement builders
 - `apps/api/src/`: Hono API (`app.ts`), categorisation rules, Drizzle schema and seed (`db/`)
 - `apps/api/drizzle/`: generated SQL migrations. Change `db/schema.ts`, then `pnpm --filter api db:generate`

@@ -198,7 +198,7 @@ anonymous.
 
 | Layer | Choice |
 | --- | --- |
-| Frontend | TypeScript, Vite, React, `pdfjs-dist`, `tesseract.js`. Self-hosted Instrument Sans. |
+| Frontend | TypeScript, Vite, React, `pdfjs-dist`, `tesseract.js`. Self-hosted Bricolage Grotesque and Plus Jakarta Sans. |
 | Frontend hosting | Cloudflare Pages, with CSP in `_headers` |
 | API routing | Cloudflare Worker on `/api/*` forwarding to Cloud Run |
 | Backend | Node and TypeScript (Hono) in one container on Cloud Run |
@@ -237,8 +237,9 @@ Everything runs locally before any hosting is set up.
    Nothing is sent.
 2. **Local API and Postgres (done).** Hono API, Postgres in Docker Compose, Vite proxies `/api`.
    Upload, dedupe, rule-based categories with user overrides, monthly totals by category. API
-   tests run on PGlite (Postgres in WebAssembly), so they need no Docker. The spending view
-   has a stacked monthly chart by category, with the same figures in a table.
+   tests run on PGlite (Postgres in WebAssembly), so they need no Docker. The app opens on
+   a dashboard (monthly chart by category, breakdown, transactions) and adds statements in a
+   dialog.
 3. **Production image locally.** Run the API's Docker image against local Postgres.
 4. **Hosting.** Cloudflare Pages and Worker, Cloud Run, the database, CI. Only these need the
    cloud to test: the Neon connection from Cloud Run, IAM, deploys, Worker to Cloud Run

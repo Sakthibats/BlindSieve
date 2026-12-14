@@ -2,10 +2,10 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useEffect, useRef } from "react";
 import type { Region } from "../extract/types";
 
-// Match --mesh-ground, --mesh-dot and --cobalt in styles.css.
-const MESH_GROUND = "#f3f5f9";
-const MESH_DOT = "#c9d1de";
-const TICK = "#2b4acb";
+// Match --wash, --line-strong and --blue in styles.css.
+const MESH_GROUND = "#eef1fc";
+const MESH_DOT = "#c4cdee";
+const TICK = "#3a5fe0";
 const MESH_STEP = 15;
 const SCALE = 1.5;
 
@@ -70,7 +70,7 @@ export function PagePreview({ doc, pageNumber, kept }: Props) {
         const width = Math.abs(x2 - x1);
         const height = Math.abs(y2 - y1);
         context.drawImage(source, x, y, width, height, x, y, width, height);
-        context.fillRect(Math.max(0, x - 9), y, 3, height);
+        context.fillRect(Math.max(0, x - 10), y, 4, height);
       }
     })().catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "RenderingCancelledException")) throw error;

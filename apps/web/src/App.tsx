@@ -1,52 +1,64 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddStatement } from "./ui/AddStatement";
-import { Spending } from "./ui/Spending";
-
-type View = "add" | "spending";
-
-/** A dot screen with one row let through: the sieve. */
-function Mark() {
-  const dots = [];
-  for (const y of [3, 9, 21]) {
-    for (const x of [3, 9, 15, 21]) dots.push(<circle key={`${x}-${y}`} cx={x} cy={y} r={1.6} />);
-  }
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <g fill="#c9d1de">{dots}</g>
-      <rect x="1" y="13.5" width="22" height="3" rx="1.5" fill="#2b4acb" />
-    </svg>
-  );
-}
+import { Logo, PlusIcon, ShieldIcon } from "./ui/art";
+import { Dashboard } from "./ui/Dashboard";
 
 export function App() {
-  const [view, setView] = useState<View>("add");
+  const [adding, setAdding] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (adding && !dialog.open) dialog.showModal();
+    if (!adding && dialog.open) dialog.close();
+  }, [adding]);
 
   return (
     <div className="app">
-      <header className="masthead">
-        <div className="wordmark">
-          <Mark />
-          BlindSieve
+      <header className="topbar">
+        <div className="brand">
+          <Logo />
+          <span>BlindSieve</span>
         </div>
-        <nav className="views" aria-label="Views">
-          <button type="button" aria-current={view === "add"} onClick={() => setView("add")}>
-            Add a statement
+        <div className="topbar-actions">
+          <button type="button" className="pill-button" onClick={() => setAdding(true)}>
+            <span className="long">Add a statement</span>
+            <span className="short">Add</span>
+            <span className="pill-icon">
+              <PlusIcon size={16} />
+            </span>
           </button>
-          <button
-            type="button"
-            aria-current={view === "spending"}
-            onClick={() => setView("spending")}
-          >
-            Spending
-          </button>
-        </nav>
+          <div className="account" title="Only you use this BlindSieve for now">
+            <span className="avatar me" aria-hidden="true">
+              Me
+            </span>
+            <span className="account-text">
+              <strong>Just me</strong>
+              <small>
+                <ShieldIcon size={12} /> Private
+              </small>
+            </span>
+          </div>
+        </div>
       </header>
 
-      {view === "add" ? (
-        <AddStatement onSent={() => setView("spending")} />
-      ) : (
-        <Spending onAddStatement={() => setView("add")} />
-      )}
+      <Dashboard refreshKey={refreshKey} onAdd={() => setAdding(true)} />
+
+      <dialog
+        ref={dialogRef}
+        className="add-dialog"
+        aria-labelledby="add-title"
+        onClose={() => setAdding(false)}
+      >
+        {adding && (
+          <AddStatement
+            onSent={() => setRefreshKey((key) => key + 1)}
+            onClose={() => setAdding(false)}
+          />
+        )}
+      </dialog>
     </div>
   );
 }

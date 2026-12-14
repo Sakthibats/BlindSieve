@@ -10,7 +10,7 @@ function formatAmount(row: Row): string {
 
 export function RowsTable({ rows }: { rows: Row[] }) {
   return (
-    <table className="rows ledger">
+    <table className="rows">
       <thead>
         <tr>
           <th scope="col">Date</th>

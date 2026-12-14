@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatMinor } from "./RowsTable";
 
 /**
  * One fixed colour per category, so a category keeps its colour whatever else is shown.
- * Validated as a set (light surface): adjacent pairs pass the colour-blind check. Four of
- * them fall below 3:1 on white, so the table under the chart carries the exact values.
+ * Checked as a set on white (dataviz validator): passes, with colour-blind separation in the
+ * 6–8 band, so segments keep a 2px gap and every value is also written out in a list or table.
  */
 const COLOURS: Record<string, string> = {
-  Groceries: "#257de0",
-  Dining: "#f47230",
-  Transport: "#00b894",
-  Shopping: "#f2a600",
-  Subscriptions: "#ee7fac",
-  Bills: "#008a17",
-  Travel: "#6a4ce2",
-  Health: "#ec4647",
+  Groceries: "#3a5fe0",
+  Dining: "#f06f5a",
+  Transport: "#1f9bbd",
+  Shopping: "#e8a317",
+  Subscriptions: "#e46aa8",
+  Bills: "#16a37a",
+  Travel: "#7a5af0",
+  Health: "#c2410c",
 };
-const OTHER = "#9aa3b2";
+const OTHER = "#9aa0bd";
 
 export function colourOf(category: string): string {
   return COLOURS[category] ?? OTHER;
@@ -32,12 +32,14 @@ interface Props {
   series: Series[];
   amount: (categoryId: number, month: string) => number;
   currency: string;
+  selected: string | null;
+  onSelect: (month: string) => void;
 }
 
-const HEIGHT = 300;
-const MARGIN = { top: 24, right: 8, bottom: 40, left: 52 };
+const HEIGHT = 280;
+const MARGIN = { top: 26, right: 4, bottom: 40, left: 48 };
 const GAP = 2;
-const RADIUS = 4;
+const RADIUS = 6;
 
 function niceStep(max: number, count: number): number {
   const raw = max / count;
@@ -53,7 +55,7 @@ function shortAmount(minor: number): string {
   return `${(units / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`;
 }
 
-function monthParts(month: string): { name: string; year: string } {
+export function monthParts(month: string): { name: string; year: string } {
   const [year, m] = month.split("-").map(Number);
   const name = new Date(Date.UTC(year, m - 1, 1)).toLocaleDateString(undefined, {
     month: "short",
@@ -76,6 +78,19 @@ function topRounded(x: number, y: number, width: number, height: number): string
   ].join("");
 }
 
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 interface Hover {
   x: number;
   y: number;
@@ -84,21 +99,12 @@ interface Hover {
   value: number;
 }
 
-export function SpendingChart({ months, series, amount, currency }: Props) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+export function SpendingChart({ months, series, amount, currency, selected, onSelect }: Props) {
+  const [boxRef, width] = useWidth();
   const [hover, setHover] = useState<Hover | null>(null);
 
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
-
-  // Credits and refunds can make a category negative for a month; the chart shows only
-  // spending, and the table keeps the exact figures.
+  // Refunds can make a category negative for a month; the chart shows only spending, and the
+  // list and table keep the exact figures.
   const value = (id: number, month: string) => Math.max(0, amount(id, month));
   const totals = months.map((m) => series.reduce((sum, s) => sum + value(s.id, m), 0));
   const max = Math.max(...totals, 100);
@@ -109,7 +115,7 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
   const plotWidth = Math.max(0, width - MARGIN.left - MARGIN.right);
   const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
   const band = months.length ? plotWidth / months.length : 0;
-  const barWidth = Math.min(24, band * 0.6);
+  const barWidth = Math.min(28, band * 0.56);
   const y = (minor: number) => MARGIN.top + plotHeight - (minor / top) * plotHeight;
   const showCaps = band >= 44;
   const labelEvery = Math.max(1, Math.ceil(40 / Math.max(band, 1)));
@@ -119,20 +125,33 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
       <ul className="legend" aria-label="Categories">
         {series.map((s) => (
           <li key={s.id}>
-            <span className="swatch" style={{ background: colourOf(s.name) }} />
+            <span className="dot" style={{ background: colourOf(s.name) }} />
             {s.name}
           </li>
         ))}
       </ul>
 
-      <div ref={boxRef} onMouseLeave={() => setHover(null)} style={{ position: "relative" }}>
+      <div ref={boxRef} className="plot" onMouseLeave={() => setHover(null)}>
         {width > 0 && (
           <svg
             width={width}
             height={HEIGHT}
             role="group"
-            aria-label="Spending each month, split by category. The table below has the same figures."
+            aria-label="Spending each month, split by category. Choose a month to see its details."
           >
+            {months.map((month, column) => (
+              <rect
+                key={month}
+                className={month === selected ? "band selected" : "band"}
+                x={MARGIN.left + column * band + 3}
+                y={MARGIN.top - 20}
+                width={Math.max(0, band - 6)}
+                height={plotHeight + 20 + 34}
+                rx={14}
+                onClick={() => onSelect(month)}
+              />
+            ))}
+
             {ticks.map((tick) => (
               <g key={tick}>
                 <line
@@ -142,7 +161,7 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
                   y1={y(tick) + 0.5}
                   y2={y(tick) + 0.5}
                 />
-                <text x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
+                <text x={MARGIN.left - 10} y={y(tick)} dy="0.32em" textAnchor="end">
                   {shortAmount(tick)}
                 </text>
               </g>
@@ -156,57 +175,64 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
               let below = 0;
 
               return (
-                <g key={month}>
-                  {stacked.map((s, index) => {
-                    const v = value(s.id, month);
-                    const bottom = y(below) - (index > 0 ? GAP : 0);
-                    below += v;
-                    const segmentTop = y(below);
-                    const height = Math.max(1, bottom - segmentTop);
-                    const isTop = index === stacked.length - 1;
-                    const show = () =>
-                      setHover({
-                        x: x + barWidth / 2,
-                        y: segmentTop,
-                        category: s.name,
-                        month,
-                        value: v,
-                      });
-                    const shared = {
-                      className:
-                        hover?.category === s.name && hover.month === month
-                          ? "segment lift"
-                          : "segment",
-                      fill: colourOf(s.name),
-                      tabIndex: 0,
-                      "aria-label": `${s.name}, ${parts.name} ${parts.year}: ${formatMinor(v, currency)}`,
-                      onMouseEnter: show,
-                      onFocus: show,
-                      onBlur: () => setHover(null),
-                    };
-                    return isTop ? (
-                      <path
-                        key={s.id}
-                        d={topRounded(x, bottom - height, barWidth, height)}
-                        {...shared}
-                      />
-                    ) : (
-                      <rect
-                        key={s.id}
-                        x={x}
-                        y={bottom - height}
-                        width={barWidth}
-                        height={height}
-                        {...shared}
-                      />
-                    );
-                  })}
+                <g key={month} className="hit" onClick={() => onSelect(month)}>
+                  <g className="column" style={{ animationDelay: `${column * 60}ms` }}>
+                    {stacked.map((s, index) => {
+                      const v = value(s.id, month);
+                      const bottom = y(below) - (index > 0 ? GAP : 0);
+                      below += v;
+                      const segmentTop = y(below);
+                      const height = Math.max(1, bottom - segmentTop);
+                      const show = () =>
+                        setHover({
+                          x: x + barWidth / 2,
+                          y: segmentTop,
+                          category: s.name,
+                          month,
+                          value: v,
+                        });
+                      const shared = {
+                        className:
+                          hover?.category === s.name && hover.month === month
+                            ? "segment lift"
+                            : "segment",
+                        fill: colourOf(s.name),
+                        tabIndex: 0,
+                        "aria-label": `${s.name}, ${parts.name} ${parts.year}: ${formatMinor(v, currency)}`,
+                        onMouseEnter: show,
+                        onFocus: show,
+                        onBlur: () => setHover(null),
+                        onKeyDown: (event: KeyboardEvent) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onSelect(month);
+                          }
+                        },
+                      };
+                      return index === stacked.length - 1 ? (
+                        <path
+                          key={s.id}
+                          d={topRounded(x, bottom - height, barWidth, height)}
+                          {...shared}
+                        />
+                      ) : (
+                        <rect
+                          key={s.id}
+                          x={x}
+                          y={bottom - height}
+                          width={barWidth}
+                          height={height}
+                          {...shared}
+                        />
+                      );
+                    })}
+                  </g>
 
                   {showCaps && totals[column] > 0 && (
                     <text
                       className="cap"
                       x={x + barWidth / 2}
-                      y={y(totals[column]) - 7}
+                      y={y(totals[column]) - 8}
                       textAnchor="middle"
                     >
                       {shortAmount(totals[column])}
@@ -214,10 +240,15 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
                   )}
 
                   {column % labelEvery === 0 && (
-                    <text x={x + barWidth / 2} y={HEIGHT - MARGIN.bottom + 18} textAnchor="middle">
+                    <text
+                      className={month === selected ? "month selected" : "month"}
+                      x={x + barWidth / 2}
+                      y={HEIGHT - MARGIN.bottom + 20}
+                      textAnchor="middle"
+                    >
                       {parts.name}
                       {showYear && (
-                        <tspan x={x + barWidth / 2} dy="1.25em">
+                        <tspan x={x + barWidth / 2} dy="1.2em">
                           {parts.year}
                         </tspan>
                       )}
@@ -239,6 +270,52 @@ export function SpendingChart({ months, series, amount, currency }: Props) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const GHOST = [0.42, 0.62, 0.5, 0.78, 0.58, 0.7];
+
+/** Placeholder columns before any statement is added. They show no data. */
+export function EmptyChart() {
+  const [boxRef, width] = useWidth();
+  const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
+  const band = width / GHOST.length;
+  const barWidth = Math.min(28, band * 0.56);
+
+  return (
+    <div ref={boxRef} className="plot empty-plot">
+      {width > 0 && (
+        <svg width={width} height={HEIGHT} aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <line
+              key={i}
+              className="grid"
+              x1={0}
+              x2={width}
+              y1={MARGIN.top + (plotHeight / 3) * i + 0.5}
+              y2={MARGIN.top + (plotHeight / 3) * i + 0.5}
+            />
+          ))}
+          {GHOST.map((share, i) => {
+            const height = plotHeight * share;
+            return (
+              <path
+                key={i}
+                className="ghost"
+                style={{ animationDelay: `${i * 140}ms` }}
+                d={topRounded(
+                  i * band + (band - barWidth) / 2,
+                  MARGIN.top + plotHeight - height,
+                  barWidth,
+                  height,
+                )}
+              />
+            );
+          })}
+        </svg>
+      )}
+      <p>Your monthly spending will show up here.</p>
     </div>
   );
 }
