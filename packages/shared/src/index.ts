@@ -79,6 +79,11 @@ export interface Transaction extends Row {
   categorySource: "rule" | "user" | null;
 }
 
+export interface RuleResult {
+  /** Rows a rule had categorised that now land in another category. */
+  recategorised: number;
+}
+
 export interface MonthlyTotal {
   /** YYYY-MM */
   month: string;

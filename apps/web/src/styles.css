@@ -976,6 +976,46 @@ select {
   border-top: 1px solid var(--line);
 }
 
+/* The offer to save a category as a rule, under the row the user changed. */
+.rule-offer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 16px;
+  background: var(--wash);
+  font-size: 0.875rem;
+  font-weight: 600;
+  animation: rise 360ms var(--ease) both;
+}
+
+p.rule-offer {
+  flex-wrap: nowrap;
+}
+
+.rule-offer > svg {
+  flex: none;
+}
+
+.rule-offer .input {
+  width: 14rem;
+  max-width: 100%;
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+}
+
+.rule-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.rule-offer .pill-button {
+  min-height: 2.25rem;
+}
+
 .avatar {
   display: grid;
   place-items: center;

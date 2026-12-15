@@ -42,6 +42,9 @@ Build order and details are in [docs/design.md](docs/design.md) (section 8).
    check, send). The account chip opens an account dialog: an overview of what is saved, and
    the statements, each to review (its saved rows) or delete with its transactions. A
    statement is saved once; there is no replace: delete it, then upload it again as new.
+   Changing a row's category offers to save a rule (`POST /api/rules`): the user's rules are
+   stored in the database, never in the repo, and re-sort past rows that rules categorised,
+   leaving hand-picked ones. There is no screen yet to list or delete saved rules.
 3. Next: run the API's production Docker image against local Postgres.
 4. Then: hosting (Cloudflare Pages and Worker, Cloud Run, Neon, Cloudflare Access, CI).
 

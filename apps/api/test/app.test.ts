@@ -2,12 +2,13 @@ import { PGlite } from "@electric-sql/pglite";
 import type {
   Category,
   MonthlyTotal,
+  RuleResult,
   StatementSummary,
   Transaction,
   Upload,
   UploadResult,
 } from "@blindsieve/shared";
-import { sql } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -193,6 +194,64 @@ describe("API", () => {
     expect((await call(app, "PATCH", `/api/transactions/${missing}`, { categoryId: 1 })).status).toBe(404);
     expect((await call(app, "PATCH", `/api/transactions/${row.id}`, { categoryId: 9999 })).status).toBe(400);
     expect((await call(app, "PATCH", `/api/transactions/${row.id}`, { categoryId: 1, note: "x" })).status).toBe(400);
+  });
+
+  it("saves a rule, sorts past rows with it unless chosen by hand, and uses it on later uploads", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const names = await categoryNames(app);
+    const id = (name: string) => [...names].find(([, n]) => n === name)![0];
+    const before = (await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10")).body;
+    const food = before.find((t) => t.description === "GRAB *FOOD")!;
+    await call(app, "PATCH", `/api/transactions/${food.id}`, { categoryId: id("Shopping") });
+
+    const saved = await call<RuleResult>(app, "POST", "/api/rules", { pattern: " grab ", categoryId: id("Travel") });
+    expect(saved.status).toBe(201);
+    expect(saved.body).toEqual({ recategorised: 2 });
+    const october = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10");
+    expect(october.body.map((t) => [t.description, names.get(t.categoryId!), t.categorySource])).toEqual([
+      ["KOPI CORNER PTE LTD", "Other", "rule"],
+      ["GRAB *FOOD", "Shopping", "user"],
+      ["GRAB *RIDE", "Travel", "rule"],
+      ["GRAB *RIDE", "Travel", "rule"],
+      ["OCBC VISA DIRECT SG", "Payments and credits", "rule"],
+    ]);
+
+    const later = {
+      ...upload,
+      periodStart: "2026-11-08",
+      periodEnd: "2026-12-07",
+      rows: [{ date: "2026-11-20", description: "GRAB *RIDE", amountMinor: 900, currency: "SGD" }],
+    };
+    await call(app, "POST", "/api/statements", later);
+    const november = await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-11");
+    const ride = november.body.find((t) => t.description === "GRAB *RIDE")!;
+    expect(names.get(ride.categoryId!)).toBe("Travel");
+  });
+
+  it("changes a rule's category when the same pattern is saved again", async () => {
+    await call(app, "POST", "/api/statements", upload);
+    const names = await categoryNames(app);
+    const id = (name: string) => [...names].find(([, n]) => n === name)![0];
+
+    await call(app, "POST", "/api/rules", { pattern: "KOPI CORNER", categoryId: id("Dining") });
+    const again = await call<RuleResult>(app, "POST", "/api/rules", { pattern: "kopi corner", categoryId: id("Groceries") });
+    expect(again.body).toEqual({ recategorised: 1 });
+    const [kopi] = (await call<Transaction[]>(app, "GET", "/api/transactions?month=2026-10")).body;
+    expect(names.get(kopi.categoryId!)).toBe("Groceries");
+    const saved = await db.select().from(schema.rules).where(isNotNull(schema.rules.userId));
+    expect(saved.map((r) => r.pattern)).toEqual(["KOPI CORNER"]);
+  });
+
+  it.each([
+    ["a pattern under 3 characters", { pattern: "AB", categoryId: 1 }],
+    ["a pattern with a long number", { pattern: "PAYNOW 98765432", categoryId: 1 }],
+    ["an unknown category", { pattern: "KOPI", categoryId: 9999 }],
+    ["an unexpected field", { pattern: "KOPI", categoryId: 1, note: "x" }],
+  ])("refuses a rule with %s", async (_, body) => {
+    const result = await call(app, "POST", "/api/rules", body);
+    expect(result.status).toBe(400);
+    expect(result.text).not.toMatch(/98765432/);
+    expect(await db.select().from(schema.rules).where(isNotNull(schema.rules.userId))).toEqual([]);
   });
 
   it("totals spending by month and category", async () => {

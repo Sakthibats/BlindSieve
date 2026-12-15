@@ -31,6 +31,19 @@ function dayName(date: string): string {
   });
 }
 
+/** A first guess at a rule's pattern: the description's first two words, usually the merchant. */
+function guessPattern(description: string): string {
+  return description.split(/\s+/).slice(0, 2).join(" ");
+}
+
+/** After the user changes a row's category: the offer to save a rule, then what it did. */
+interface RuleOffer {
+  rowId: string;
+  categoryId: number;
+  /** Rows the saved rule moved, once saved. */
+  recategorised?: number;
+}
+
 function prefersLessMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -73,6 +86,7 @@ export function Dashboard({ refreshKey, onAdd }: Props) {
   const [month, setMonth] = useState<string | null>(null);
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [offer, setOffer] = useState<RuleOffer | null>(null);
 
   const loadTotals = useCallback(async (jumpToLatest: boolean) => {
     try {
@@ -93,6 +107,7 @@ export function Dashboard({ refreshKey, onAdd }: Props) {
   }, [loadTotals, refreshKey]);
 
   useEffect(() => {
+    setOffer(null);
     if (!month) {
       setRows(null);
       return;
@@ -108,9 +123,22 @@ export function Dashboard({ refreshKey, onAdd }: Props) {
     );
     try {
       await api.setCategory(row.id, categoryId);
+      setOffer({ rowId: row.id, categoryId });
       await loadTotals(false);
     } catch {
       setProblem("Couldn't save that category. Try again.");
+    }
+  }
+
+  async function saveRule(pattern: string) {
+    if (!offer || !month) return;
+    try {
+      const { recategorised } = await api.saveRule(pattern, offer.categoryId);
+      setOffer({ ...offer, recategorised });
+      setRows(await api.transactions(month));
+      await loadTotals(false);
+    } catch {
+      setProblem("Couldn't save that rule. Try again.");
     }
   }
 
@@ -182,6 +210,9 @@ export function Dashboard({ refreshKey, onAdd }: Props) {
           rows={empty ? [] : rows}
           categories={categories}
           onChange={(row, id) => void changeCategory(row, id)}
+          offer={offer}
+          onSaveRule={saveRule}
+          onDismissRule={() => setOffer(null)}
           onAdd={onAdd}
         />
       </section>
@@ -508,10 +539,14 @@ interface TransactionsProps {
   rows: Transaction[] | null;
   categories: Category[];
   onChange: (row: Transaction, categoryId: number) => void;
+  offer: RuleOffer | null;
+  onSaveRule: (pattern: string) => Promise<void>;
+  onDismissRule: () => void;
   onAdd: () => void;
 }
 
-function Transactions({ rows, categories, onChange, onAdd }: TransactionsProps) {
+function Transactions(props: TransactionsProps) {
+  const { rows, categories, onChange, offer, onAdd } = props;
   const nameOf = new Map(categories.map((c) => [c.id, c.name]));
 
   if (!rows || rows.length === 0) {
@@ -562,9 +597,76 @@ function Transactions({ rows, categories, onChange, onAdd }: TransactionsProps) 
             <span className={row.amountMinor < 0 ? "money credit" : "money"}>
               {formatMinor(row.amountMinor, row.currency)}
             </span>
+            {offer?.rowId === row.id && (
+              <SaveRule
+                key={offer.categoryId}
+                description={row.description}
+                category={nameOf.get(offer.categoryId) ?? "Other"}
+                recategorised={offer.recategorised}
+                onSave={props.onSaveRule}
+                onDismiss={props.onDismissRule}
+              />
+            )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+interface SaveRuleProps {
+  description: string;
+  category: string;
+  recategorised?: number;
+  onSave: (pattern: string) => Promise<void>;
+  onDismiss: () => void;
+}
+
+/** Offers to sort every description containing a pattern into the chosen category. */
+function SaveRule({ description, category, recategorised, onSave, onDismiss }: SaveRuleProps) {
+  const [pattern, setPattern] = useState(() => guessPattern(description));
+  const [saving, setSaving] = useState(false);
+
+  if (recategorised !== undefined) {
+    const others = recategorised === 1 ? "1 other transaction" : `${recategorised} other transactions`;
+    return (
+      <p className="rule-offer" role="status">
+        <CheckIcon size={16} />
+        {recategorised === 0
+          ? "Rule saved. New statements will use it."
+          : `Rule saved. It moved ${others} to ${category}, and new statements will use it.`}
+      </p>
+    );
+  }
+
+  return (
+    <form
+      className="rule-offer"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        await onSave(pattern.trim());
+        setSaving(false);
+      }}
+    >
+      <label htmlFor="rule-pattern">Always put descriptions containing</label>
+      <input
+        id="rule-pattern"
+        className="input"
+        value={pattern}
+        maxLength={60}
+        spellCheck={false}
+        onChange={(event) => setPattern(event.target.value)}
+      />
+      <span>in {category}?</span>
+      <span className="rule-actions">
+        <button type="submit" className="pill-button" disabled={saving || pattern.trim().length < 3}>
+          Save rule
+        </button>
+        <button type="button" className="text-button" onClick={onDismiss}>
+          No thanks
+        </button>
+      </span>
+    </form>
   );
 }

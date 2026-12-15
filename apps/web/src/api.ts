@@ -1,6 +1,7 @@
 import type {
   Category,
   MonthlyTotal,
+  RuleResult,
   StatementSummary,
   Transaction,
   Upload,
@@ -35,6 +36,8 @@ export const api = {
   transactions: (month: string) => request<Transaction[]>("GET", `/transactions?month=${month}`),
   setCategory: (id: string, categoryId: number) =>
     request<void>("PATCH", `/transactions/${id}`, { categoryId }),
+  saveRule: (pattern: string, categoryId: number) =>
+    request<RuleResult>("POST", "/rules", { pattern, categoryId }),
   monthly: (from: string, to: string) =>
     request<MonthlyTotal[]>("GET", `/analytics/monthly?from=${from}&to=${to}`),
 };

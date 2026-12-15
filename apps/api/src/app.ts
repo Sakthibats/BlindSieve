@@ -1,7 +1,9 @@
 import {
+  hasNoLongNumbers,
   UploadSchema,
   type Category,
   type MonthlyTotal,
+  type RuleResult,
   type StatementSummary,
   type Transaction,
   type Upload,
@@ -22,6 +24,16 @@ export const LOCAL_OWNER = "local-owner";
 
 const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const CategoryPatch = z.strictObject({ categoryId: z.number().int().positive() });
+const RuleInput = z.strictObject({
+  /** Matched case-insensitively anywhere in a description, so at least 3 characters. */
+  pattern: z
+    .string()
+    .trim()
+    .min(3)
+    .max(60)
+    .refine(hasNoLongNumbers, { message: "Pattern contains a long number" }),
+  categoryId: z.number().int().positive(),
+});
 
 function firstDayOf(month: string): string {
   return `${month}-01`;
@@ -49,6 +61,19 @@ function invalid(c: Context, error: z.ZodError) {
     { error: "invalid", issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
     400,
   );
+}
+
+/** Categorises with the built-in rules and the user's own, the user's first. */
+async function categoriser(db: Db, userId: string) {
+  const ordered = orderRules(
+    await db
+      .select()
+      .from(rules)
+      .where(or(isNull(rules.userId), eq(rules.userId, userId))),
+  );
+  const fallbacks = await fallbackCategories(db);
+  return (description: string, amountMinor: number) =>
+    categorise(description, amountMinor, ordered, fallbacks);
 }
 
 const transactionColumns = {
@@ -96,13 +121,7 @@ export function createApp(db: Db) {
         .returning({ id: statements.id });
       if (!statement) return null;
 
-      const ordered = orderRules(
-        await tx
-          .select()
-          .from(rules)
-          .where(or(isNull(rules.userId), eq(rules.userId, userId))),
-      );
-      const fallbacks = await fallbackCategories(tx as unknown as Db);
+      const categoryOf = await categoriser(tx as unknown as Db, userId);
       await tx.insert(transactions).values(
         upload.rows.map((row) => ({
           userId,
@@ -111,7 +130,7 @@ export function createApp(db: Db) {
           description: row.description,
           amountMinor: row.amountMinor,
           currency: row.currency,
-          categoryId: categorise(row.description, row.amountMinor, ordered, fallbacks),
+          categoryId: categoryOf(row.description, row.amountMinor),
           categorySource: "rule" as const,
         })),
       );
@@ -212,6 +231,48 @@ export function createApp(db: Db) {
       .returning({ id: transactions.id });
     if (updated.length === 0) return c.json({ error: "not found" }, 404);
     return c.body(null, 204);
+  });
+
+  // Saves one of the user's rules, then sorts again the rows that rules categorised. Categories
+  // the user chose by hand stay as they are.
+  app.post("/rules", async (c) => {
+    const parsed = RuleInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return invalid(c, parsed.error);
+    const pattern = parsed.data.pattern.toUpperCase();
+    const userId = await owner();
+
+    const [category] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.id, parsed.data.categoryId));
+    if (!category) return c.json({ error: "unknown category" }, 400);
+
+    const recategorised = await db.transaction(async (tx) => {
+      // One rule per pattern: saving a pattern again changes its category.
+      await tx.delete(rules).where(and(eq(rules.userId, userId), eq(rules.pattern, pattern)));
+      await tx.insert(rules).values({ userId, pattern, categoryId: category.id });
+
+      const categoryOf = await categoriser(tx as unknown as Db, userId);
+      const rows = await tx
+        .select({
+          id: transactions.id,
+          description: transactions.description,
+          amountMinor: transactions.amountMinor,
+          categoryId: transactions.categoryId,
+        })
+        .from(transactions)
+        .where(and(eq(transactions.userId, userId), eq(transactions.categorySource, "rule")));
+      let changed = 0;
+      for (const row of rows) {
+        const categoryId = categoryOf(row.description, row.amountMinor);
+        if (categoryId === row.categoryId) continue;
+        await tx.update(transactions).set({ categoryId }).where(eq(transactions.id, row.id));
+        changed += 1;
+      }
+      return changed;
+    });
+    const body: RuleResult = { recategorised };
+    return c.json(body, 201);
   });
 
   async function monthlyTotals(userId: string, from: string, to: string, categoryId?: number) {
